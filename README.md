@@ -1,4 +1,4 @@
-# Voice Call Translator · local ASR
+# Swara · Voice call translator
 
 On the configured Windows laptop, run `start.cmd` and open
 [the local app](http://127.0.0.1:8765/). Use `start.cmd --cpu` to force
