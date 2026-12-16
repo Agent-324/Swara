@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Call Translator · Live captions</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui;color:#182e34;background:#f6faf9;max-width:50rem;margin:3rem auto;padding:0 1rem}
+section,details{background:white;border:1px solid #ceddda;border-radius:16px;padding:1.2rem;margin:1rem 0}
+summary{cursor:pointer;font-weight:600}
+h1{letter-spacing:-.04em;margin-bottom:0}
+h2{margin:0;font-size:1.2rem}
+select,button{font:inherit;border:1px solid #b6cfca;background:white;color:inherit;border-radius:8px;padding:.55rem}
+select{display:block;width:100%;margin-top:.3rem}
+button:enabled{cursor:pointer}
+button:disabled{opacity:.5}
+#testMic:enabled,#listen:enabled{background:#075f55;color:white}
+#lines,#draft{font-size:1.25rem;line-height:1.65;overflow-wrap:anywhere}
+#progress{font-size:.88rem;color:#425764}
+#draft{min-height:2em}
+.word{font:inherit;border:0;background:none;color:inherit;padding:0;margin:0;text-decoration:underline dotted #91aaa7;text-underline-offset:.22em}
+.word:hover,.word:focus,.adapted{background:#d8f3e9;color:#104f47}
+#learning{font-size:.9rem;color:#425764}
+dialog{border:1px solid #9bb5af;border-radius:1rem;max-width:min(24rem,80vw)}
+dialog input{display:block;padding:.6rem;font:inherit;width:90%}
+#timing{display:flex;flex-wrap:wrap;gap:1.25rem;font-size:.9rem;color:#425764}
+#timing b{display:block;font-size:1.1rem;color:#075f55;font-variant-numeric:tabular-nums}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.6rem}
+textarea{box-sizing:border-box;width:100%;height:5rem;font:14px monospace}
+button{font:inherit;margin:.25rem .25rem .25rem 0;padding:.4rem .8rem}
+label,output,audio{display:block;margin:.75rem 0}
+</style>
+<h1>Voice Call Translator</h1>
+<main id="main"></main>
+<details id="call">
+<summary>Set up a two-way call</summary>
+<p>Open this page in two browser windows and use headphones. The caller creates an invitation and shares it with the receiver. The receiver pastes it, creates a reply and sends it back. The caller pastes the reply and connects.</p>
+<label>Received invitation or reply<textarea id="incoming"></textarea></label>
+<button id="invite">Create invitation</button><button id="answer">Create reply</button><button id="connect" disabled>Connect with reply</button>
+<label>Your message to copy<textarea id="outgoing" readonly></textarea></label>
+<output id="status" role="status">Ready</output>
+<audio id="speaker" controls autoplay></audio>
+<button id="end" disabled>End call</button>
+</details>
+<section id="captions">
+  <h2>Live captions</h2>
+  <div class="controls">
+  <label>Recognition engine
+    <select id="engine">
+      <option value="baseline">Whisper / IndicConformer</option>
+      <option value="gama" disabled>Gama · offline</option>
+      <option value="gemini" disabled>Gemini Transcribe 1 · cloud</option>
+      <option value="gemini-live" disabled>Gemini Transcribe Live 1 · cloud</option>
+    </select>
+  </label>
+  <label>Spoken language
+    <select id="language">
+      <option value="auto">Auto-detect</option>
+      <option value="india" disabled hidden>English + Hindi + Malayalam + Tamil</option>
+      <option value="en">English</option><option value="hi">Hindi + English</option>
+      <option value="ml">Malayalam + English</option><option value="ta">Tamil + English</option>
+      <option value="ml-native">Malayalam · native script</option>
+      <option value="ta-native">Tamil · native script</option>
+      <option value="hi-native">Hindi · native script</option>
+    </select>
+  </label>
+  </div>
+  <p id="cloudNote" hidden>Gemini sends completed speech phrases to Google. API charges may apply.</p>
+  <label id="filterRow" hidden><input type="checkbox" id="filter"> Detect quiet speech and filter steady background noise locally</label>
+  <button id="listen" disabled>Start captions</button>
+  <button id="testMic">Test my microphone</button>
+  <label>Replay a recording
+    <input type="file" accept="audio/*" id="clip">
+  </label>
+  <button id="replay" disabled>Run recording</button>
+  <output id="progress"></output>
+  <div id="detected" hidden></div>
+  <div id="timing">
+    <span>First text after speech starts<b id="firstText">—</b></span>
+    <span>Final text after speech ends<b id="finalText">—</b></span>
+  </div>
+  <div id="lines" aria-live="polite"></div>
+  <div id="draft" style="color:#536b72;font-style:italic"></div>
+  <div id="learning" hidden>
+    <span id="learnStatus">Select an underlined word to correct it for this session.</span>
+    <button id="forget" hidden>Forget corrections</button>
+  </div>
+  <dialog id="correction">
+    <form id="correctForm">
+      <label>Correct this word<input id="replacement" required maxlength="48" autocomplete="off"></label>
+      <p>Use the correction when the same word sounds similar. It expires when captions stop.</p>
+      <button type="submit">Apply for this session</button>
+      <button type="button" id="cancelEdit">Cancel</button>
+    </form>
+  </dialog>
+</section>
+<script>
+const el = id => document.getElementById(id);
+let engineChosen = false, filterAvailable = false, gamaAvailable = false;
+let languageChosen = false;
+el('language').addEventListener('change', () => { languageChosen = true; });
+for (const id of ['language','engine']) {
+  el(id).addEventListener('change', () => { engineChosen = true; });
+}
+async function checkEngine() {
+  const option = el('engine').querySelector('[value="gama"]');
+  try {
+    const response = await fetch('/engines');
+    if (!response.ok) return;
+    const engines = await response.json();
+    gamaAvailable = engines.gama;
+    const cloud = el('engine').querySelector('[value="gemini"]');
+    cloud.disabled = !engines.gemini;
+    const streaming = el('engine').querySelector('[value="gemini-live"]');
+    streaming.disabled = !engines.geminiLive;
+    streaming.textContent = 'Gemini Transcribe Live 1 · ' +
+      (engines.geminiLive ? 'cloud' : engines.gemini ? 'unavailable' : 'API key required');
+    cloud.textContent = engines.gemini ? 'Gemini Transcribe 1 · cloud' : 'Gemini Transcribe 1 · API key required';
+    option.disabled = !engines.gama;
+    filterAvailable = engines.filtered;
+    el('filterRow').hidden = !filterAvailable || el('engine').value !== 'gama';
+    if (engines.loading) {
+      option.textContent = 'Gama · starting…';
+      setTimeout(checkEngine, 2000);
+    } else {
+      const device = engines.device === 'cpu' ? 'CPU' : 'GPU';
+      option.textContent = engines.gama ? 'Gama · streaming · ' + device : 'Gama · unavailable';
+      if (engines.gama && !engineChosen && !context && !el('engine').disabled) {
+        el('engine').value = 'gama';
+        el('engine').onchange();
+      }
+    }
+  } catch {
+    option.disabled = true;
+  }
+}
+if (location.protocol !== 'file:') {
+  checkEngine();
+  el('engine').addEventListener('focus', checkEngine);
+}
+el('main').append(el('captions'));
+let peer, mic;
+let context, testStream, socket, recording, drainLive, drainTimer;
+let endingCall = false;
+let firstOnset;
+function measure(session, item, text, final) {
+  if (!text) return;
+  if (firstOnset !== null && item.onset < firstOnset) return;
+  const now = session.currentTime;
+  if (firstOnset !== item.onset) {
+    firstOnset = item.onset;
+    el('firstText').textContent = Math.round((now - item.onset) * 1000) + ' ms';
+    el('finalText').textContent = '—';
+  }
+  if (final) el('finalText').textContent = Math.round((now - item.lastVoice) * 1000) + ' ms';
+}
+function attachInput(session, capture) {
+  if (recording) {
+    recording.connect(capture);
+    recording.onended = () => {
+      if (session !== context) return;
+      if (drainLive) return drainLive();
+      capture.port.postMessage('drain');
+      el('progress').textContent = 'Recording finished · waiting for remaining captions';
+    };
+    recording.start();
+  } else {
+    session.createMediaStreamSource(testStream || el('speaker').srcObject).connect(capture);
+  }
+  capture.connect(session.destination);
+}
+function finishRecording() {
+  stopCaptions();
+  el('progress').textContent = el('lines').childElementCount
+    ? 'Recording complete' : 'Recording complete · no speech recognized';
+}
+el('engine').onchange = () => {
+  const live = el('engine').value === 'gama';
+  const streaming = el('engine').value === 'gemini-live';
+  const cloud = streaming || el('engine').value === 'gemini';
+  el('cloudNote').textContent = streaming
+    ? 'Live audio streams to Google while captions are active. API charges may apply.'
+    : 'Gemini sends completed speech phrases to Google. API charges may apply.';
+  el('cloudNote').hidden = !cloud;
+  el('detected').hidden = true;
+  const india = el('language').querySelector('[value="india"]');
+  india.hidden = india.disabled = !streaming;
+  if (!streaming && el('language').value === 'india') {
+    el('language').value = 'auto';
+    languageChosen = false;
+  }
+  el('filterRow').hidden = !live || !filterAvailable;
+  for (const option of el('language').options) {
+    if (option.value.endsWith('-native')) option.disabled = live || cloud;
+  }
+  if ((live || cloud) && el('language').value.endsWith('-native')) el('language').value = 'auto';
+  if (streaming && !languageChosen) el('language').value = 'india';
+};
+el('captions').hidden = location.protocol === 'file:';
+function stopCaptions() {
+  el('correction').close();
+  edit = null;
+  el('learning').hidden = el('forget').hidden = true;
+  el('learnStatus').textContent = 'Select an underlined word to correct it for this session.';
+  for (const word of el('lines').querySelectorAll('.word')) word.replaceWith(word.textContent);
+  clearTimeout(drainTimer);
+  drainLive = null;
+  endingCall = false;
+  recording = null;
+  el('clip').disabled = !!peer;
+  el('replay').disabled = !!peer || !el('clip').files.length;
+  el('replay').textContent = 'Run recording';
+  socket?.close();
+  socket = null;
+  el('filter').disabled = el('engine').disabled = el('language').disabled = false;
+  testStream?.getTracks().forEach(track => track.stop());
+  testStream = null;
+  el('testMic').textContent = 'Test my microphone';
+  el('testMic').disabled = !!peer;
+  if (!peer) el('invite').disabled = el('answer').disabled = false;
+  context?.close();
+  context = null;
+  el('listen').textContent = 'Start captions';
+  el('progress').textContent = '';
+  el('draft').textContent = '';
+}
+let edit = null;
+el('cancelEdit').onclick = () => el('correction').close();
+el('correction').oncancel = () => { edit = null; };
+el('replacement').oninput = () => el('replacement').setCustomValidity('');
+el('correctForm').onsubmit = event => {
+  event.preventDefault();
+  if (!edit || socket?.readyState !== WebSocket.OPEN) return;
+  const replacement = el('replacement').value.trim().replace(/[.,?!।]+$/u,'');
+  if (!/\p{L}/u.test(replacement) || /[\s\p{N}]/u.test(replacement)) {
+    el('replacement').setCustomValidity('Enter one word without numbers.');
+    return el('replacement').reportValidity();
+  }
+  edit.replacement = replacement;
+  socket.send(JSON.stringify({action:'correct', phrase:edit.phrase, index:edit.index, replacement}));
+  el('correction').close();
+};
+el('forget').onclick = () => {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({action:'forget'}));
+};
+function showFinal(text, result) {
+  if (!text) return;
+  document.dispatchEvent(new CustomEvent('speech-final', {detail:{text}}));
+  if (endingCall) return;
+  const line = document.createElement('p');
+  if (!result?.editable?.length) line.textContent = text;
+  else {
+    el('learning').hidden = false;
+    text.trim().split(/\s+/).forEach((word,index) => {
+      if (index) line.append(' ');
+      if (!result.editable.includes(index)) return line.append(word);
+      const button = document.createElement('button');
+      button.className = result.adapted.includes(index) ? 'word adapted' : 'word';
+      button.textContent = word;
+      button.title = 'Correct this word';
+      button.onclick = () => {
+        edit = {button, phrase:result.phrase, index};
+        el('replacement').value = button.textContent.replace(/[.,?!।]+$/u,'');
+        el('replacement').setCustomValidity('');
+        el('correction').showModal();
+        el('replacement').select();
+      };
+      line.append(button);
+    });
+  }
+  el('lines').append(line);
+  if (el('lines').childElementCount > 6) el('lines').firstChild.remove();
+}
+
+function showLanguages(result) {
+  const codes = [result.language].flat().filter(Boolean);
+  const scripts = [[/\p{Script=Tamil}/u,'Tamil'], [/\p{Script=Latin}/u,'Latin'],
+    [/\p{Script=Malayalam}/u,'Malayalam'], [/\p{Script=Devanagari}/u,'Devanagari']]
+    .filter(([pattern]) => pattern.test(result.text)).map(([,name]) => name);
+  const labels = [];
+  const names = {ta:'Tamil', en:'English', ml:'Malayalam', hi:'Hindi'};
+  if (codes.length) labels.push('Gemini detected ' +
+    codes.map(code => names[String(code).split('-')[0]] || code).join(', '));
+  if (scripts.length) labels.push('Script · ' + scripts.join(' + '));
+  el('detected').textContent = labels.join('   |   ');
+  el('detected').hidden = !labels.length;
+}
+
+async function startGeminiLive(session) {
+  await session.audioWorklet.addModule('/live-capture.js');
+  if (context !== session) return;
+  const connection = socket = new WebSocket('ws://127.0.0.1:8767/live/' + el('language').value);
+  el('progress').textContent = 'Connecting to Gemini Transcribe Live 1…';
+  let onset = null, lastVoice = null, closing = false;
+  connection.onmessage = ({data}) => {
+    if (context !== session) return;
+    const result = JSON.parse(data);
+    if (result.ready) {
+      const capture = new AudioWorkletNode(session, 'live-capture', {
+        processorOptions:{filtered:true, shortFrames:true}
+      });
+      capture.port.onmessage = ({data}) => {
+        if (context !== session || connection.readyState !== WebSocket.OPEN) return;
+        if (data.drained) return connection.send('drain');
+        if (connection.bufferedAmount > 64000) {
+          stopCaptions();
+          el('progress').textContent = 'Streaming fell behind. Check the network or use Gama.';
+          return;
+        }
+        const pcm = new Int16Array(data.samples.length);
+        let energy = 0;
+        for (let i = 0; i < pcm.length; i++) {
+          const x = Math.max(-1, Math.min(1, data.samples[i]));
+          energy += x * x;
+          pcm[i] = Math.round(x * 32767);
+        }
+        // Volume is used only for timing. Google receives the complete stream.
+        if (energy / pcm.length > 0.004 ** 2) {
+          onset ??= data.onset;
+          lastVoice = data.lastVoice;
+        }
+        connection.send(pcm);
+      };
+      drainLive = () => {
+        if (closing || context !== session) return;
+        closing = true;
+        capture.port.postMessage('drain');
+        testStream?.getTracks().forEach(track => track.stop());
+        recording?.stop();
+        el('progress').textContent = 'Finishing Gemini transcript…';
+        drainTimer = setTimeout(() => {
+          if (context !== session) return;
+          stopCaptions();
+          el('progress').textContent = 'Timed out waiting for Gemini.';
+        }, 6000);
+      };
+      attachInput(session, capture);
+      el('progress').textContent = 'Listening · Gemini Transcribe Live 1';
+      return;
+    }
+    if (result.drained) {
+      if (recording) return finishRecording();
+      stopCaptions();
+      el('progress').textContent = 'Captions stopped';
+      return;
+    }
+    if (!endingCall) showLanguages(result);
+    if (onset !== null) measure(session, {onset, lastVoice}, result.text, result.final);
+    el('draft').textContent = result.final || endingCall ? '' : result.text;
+    if (result.final) {
+      showFinal(result.text);
+      onset = lastVoice = null;
+    }
+    if (!closing) el('progress').textContent =
+      (result.final ? 'Final' : 'Draft') + ' · Gemini Transcribe Live 1';
+  };
+  connection.onclose = event => {
+    if (context !== session) return;
+    stopCaptions();
+    el('progress').textContent = event.reason || 'Gemini Live disconnected. Try Gama for offline captions.';
+  };
+}
+
+async function startLive(session, cloud = false) {
+  await session.audioWorklet.addModule('/live-capture.js');
+  if (context !== session) return;
+  const filtered = !cloud && filterAvailable && el('filter').checked;
+  const language = el('language').value;
+  const route = filtered ? '/filtered/' : '/listen/';
+  const connection = socket = new WebSocket('ws://127.0.0.1:8766' + route + language);
+  const times = new Map();
+  const cloudRequests = new Map();
+  const cloudAbort = new AbortController();
+  let cloudPending = 0;
+  let inputDrained = false;
+  let completed = Promise.resolve();
+  let phraseAudio = [];
+  let frame = 0;
+  el('progress').textContent = 'Connecting to local recognition…';
+  connection.onopen = () => {
+    if (context !== session) return;
+    const capture = new AudioWorkletNode(session, 'live-capture', {
+      processorOptions: {filtered, maxFrames:cloud ? 75 : 375}
+    });
+    let closing = false;
+    drainLive = () => {
+      if (closing || context !== session) return;
+      closing = true;
+      capture.port.postMessage('drain');
+      testStream?.getTracks().forEach(track => track.stop());
+      recording?.stop();
+      el('progress').textContent = 'Finishing last caption…';
+      drainTimer = setTimeout(() => {
+        if (context !== session) return;
+        stopCaptions();
+        el('progress').textContent = 'Timed out waiting for the last caption.';
+      }, cloud ? 15000 : 5000);
+    };
+    attachInput(session, capture);
+    el('progress').textContent = 'Listening · Gama';
+    capture.port.onmessage = ({data}) => {
+      if (context !== session || connection.readyState !== WebSocket.OPEN) return;
+      if (data.drained) return connection.send('drain');
+      const packet = new Uint8Array(5121);
+      packet[0] = Number(data.final) | (data.quiet ? 2 : 0);
+      packet.set(new Uint8Array(data.samples.buffer), 1);
+      times.set(++frame, {lastVoice:data.lastVoice, onset:data.onset});
+      times.delete(frame - 400);
+      connection.send(packet);
+      if (cloud) {
+        phraseAudio.push(data.samples);
+        if (data.final) {
+          if (cloudPending < 3) {
+            cloudPending++;
+            const body = new Blob(phraseAudio, {type:'application/octet-stream'});
+            cloudRequests.set(frame, fetch('/gemini-caption/' + language, {
+              method:'POST', body, signal:cloudAbort.signal
+            }).then(async response => {
+              const result = await response.json();
+              return response.ok && result.text ? result : null;
+            }).catch(() => null).finally(() => cloudPending--));
+          }
+          phraseAudio = [];
+        }
+      }
+    };
+  };
+  connection.onmessage = event => {
+    if (context !== session) return;
+    const result = JSON.parse(event.data);
+    if (result.forgotten) {
+      el('forget').hidden = true;
+      el('learnStatus').textContent = 'Corrections cleared. Earlier captions are unchanged.';
+      return;
+    }
+    if ('correction' in result) {
+      if (edit && edit.phrase === result.phrase && edit.index === result.index) {
+        if (result.correction) {
+          const end = edit.button.textContent.match(/[.,?!।]+$/u)?.[0] || '';
+          edit.button.textContent = edit.replacement + end;
+          edit.button.classList.add('adapted');
+          el('forget').hidden = false;
+        }
+          el('learnStatus').textContent = result.correction ? 'Correction saved for this session.' : 'That caption has expired.';
+        edit = null;
+      }
+      return;
+    }
+    if (result.drained) {
+      if (cloud) {
+        inputDrained = true;
+        completed.then(() => {
+          if (context !== session) return;
+          if (recording) finishRecording();
+          else stopCaptions();
+        });
+        return;
+      }
+      if (recording) return finishRecording();
+      stopCaptions();
+      el('progress').textContent = 'Captions stopped';
+      return;
+    }
+    const timing = filtered && times.has(result.onset) && times.has(result.last)
+      ? {onset:times.get(result.onset).onset, lastVoice:times.get(result.last).lastVoice}
+      : times.get(result.frame);
+    if (!timing) return;
+    if (cloud) {
+      if (!result.final) {
+        measure(session, timing, result.text, false);
+        if (!endingCall) el('draft').textContent = result.text;
+        el('progress').textContent = 'Draft · local Gama';
+        return;
+      }
+      const request = cloudRequests.get(result.frame);
+      cloudRequests.delete(result.frame);
+      if (!endingCall) el('draft').textContent = result.text;
+      completed = completed.then(async () => {
+        const verified = await request;
+        if (context !== session) return;
+        const text = verified?.text || result.text;
+        measure(session, timing, text, true);
+        showFinal(text);
+        if (firstOnset === timing.onset) el('draft').textContent = '';
+        el('progress').textContent = verified ? 'Final · Gemini Transcribe 1' : 'Final · local Gama fallback';
+      });
+      return;
+    }
+    measure(session, timing, result.text, result.final);
+    el('draft').textContent = result.final || endingCall ? '' : result.text;
+    if (!result.final && result.adapted?.length && !endingCall) {
+      el('learning').hidden = el('forget').hidden = false;
+      el('learnStatus').textContent = 'Draft adjusted using repeated pronunciations in this session.';
+    }
+    if (result.final) showFinal(result.text, result);
+    el('progress').textContent = (result.final ? 'Final' : 'Draft') +
+      ' · Gama · ' + result.ms + ' ms on server';
+  };
+  connection.onclose = () => {
+    if (cloud && inputDrained && context === session) return;
+    if (cloud && context !== session) cloudAbort.abort();
+    if (context !== session) return;
+    if (cloud) cloudAbort.abort();
+    stopCaptions();
+    el('progress').textContent = 'Gama is unavailable. Start the streaming service or select Whisper / IndicConformer.';
+  };
+}
+el('listen').onclick = () => startCaptions(false);
+el('testMic').onclick = () => startCaptions(true);
+el('clip').onchange = () => { el('replay').disabled = !el('clip').files.length; };
+el('replay').onclick = () => startCaptions(true, el('clip').files[0]);
+async function startCaptions(testing, file) {
+  if (context) return drainLive ? drainLive() : stopCaptions();
+  const session = context = new AudioContext({sampleRate:16000});
+  el('detected').hidden = true;
+  firstOnset = null;
+  el('progress').textContent = file ? 'Decoding recording…' : 'Starting audio…';
+  el('firstText').textContent = el('finalText').textContent = '—';
+  el('clip').disabled = true;
+  el('replay').disabled = !file;
+  el('filter').disabled = el('engine').disabled = el('language').disabled = true;
+  if (testing) {
+    el('invite').disabled = el('answer').disabled = true;
+    if (file) {
+      el('testMic').disabled = true;
+      el('replay').textContent = 'Stop recording test';
+    } else el('testMic').textContent = 'Stop microphone test';
+    el('lines').replaceChildren();
+  } else {
+    el('listen').textContent = 'Stop captions';
+  }
+  try {
+    await session.resume();
+    if (file) {
+      const decoded = await session.decodeAudioData(await file.arrayBuffer());
+      if (session !== context) return;
+      // Only the batch recognizer needs trailing silence for endpoint detection.
+      const padding = ['gama', 'gemini-live'].includes(el('engine').value) ? 0 : 16000;
+      const padded = session.createBuffer(1, decoded.length + padding, 16000);
+      const mono = padded.getChannelData(0);
+      for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+        const input = decoded.getChannelData(channel);
+        for (let i = 0; i < input.length; i++) mono[i] += input[i] / decoded.numberOfChannels;
+      }
+      recording = session.createBufferSource();
+      recording.buffer = padded;
+    } else if (testing) {
+      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      if (context !== session) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      testStream = stream;
+    }
+    if (el('engine').value === 'gama') return await startLive(session);
+    if (el('engine').value === 'gemini-live') return await startGeminiLive(session);
+    const cloud = el('engine').value === 'gemini';
+    if (cloud && gamaAvailable) return await startLive(session, true);
+    await session.audioWorklet.addModule('/capture.js');
+    if (context !== session) return;
+    const capture = new AudioWorkletNode(session, 'phrase-capture', {processorOptions:{finalOnly:cloud}});
+    attachInput(session, capture);
+    el('progress').textContent = file ? 'Processing recording…' :
+      testing ? 'Listening to your microphone…' : 'Listening for incoming speech…';
+    const queue = [];
+    let busy = false;
+    let drained = false;
+    capture.port.onmessage = ({data}) => {
+      if (context !== session) return;
+      if (data.drained) {
+        drained = true;
+        if (!busy) finishRecording();
+        return;
+      }
+      // Replace an unsent draft with its newer revision. Preserve completed turns.
+      if (queue.at(-1)?.phrase === data.phrase) queue.pop();
+      if (queue.length >= 4) {
+        stopCaptions();
+        el('progress').textContent = 'Caption processing fell behind. Restart captions to resume live.';
+        return;
+      }
+      queue.push({...data, language:el('language').value});
+      if (!busy) decodeNext();
+    };
+    async function decodeNext() {
+      busy = true;
+      const item = queue.shift();
+      try {
+        const response = await fetch((cloud ? '/gemini-caption/' : '/caption/') + item.language, {
+          method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:item.samples
+        });
+        if (!response.ok) {
+          const message = cloud ? (await response.json().catch(() => ({}))).error : null;
+          throw Error(message || 'Caption service unavailable');
+        }
+        const result = await response.json();
+        if (context !== session) return;
+        measure(session, item, result.text, item.final);
+        const lag = Math.round((session.currentTime - item.lastVoice) * 1000);
+        el('progress').textContent = (item.final ? 'Final' : 'Draft') +
+          ' · ' + lag + ' ms since last speech · ' + result.ms + ' ms on server · ' +
+          result.engine + ' (' + result.device + ')';
+        el('draft').textContent = item.final ? '' : result.text;
+        if (item.final) showFinal(result.text);
+      } catch (error) {
+        if (context === session) {
+          stopCaptions();
+          el('progress').textContent = error.message;
+        }
+      } finally {
+        busy = false;
+        if (queue.length && context === session) decodeNext();
+        else if (drained && context === session) finishRecording();
+      }
+    }
+  } catch (error) {
+    if (context !== session) return;
+    stopCaptions();
+    el('progress').textContent = error.message;
+  }
+};
+function reset(flush = false) {
+  if (flush === true && drainLive) {
+    endingCall = true;
+    drainLive();
+    el('draft').textContent = '';
+  } else stopCaptions();
+  el('listen').disabled = true;
+  el('lines').replaceChildren();
+  if (peer) { peer.onconnectionstatechange = null; peer.close(); }
+  mic?.getTracks().forEach(track => track.stop());
+  peer = mic = null;
+  el('clip').disabled = endingCall;
+  el('replay').disabled = endingCall || !el('clip').files.length;
+  el('testMic').disabled = endingCall;
+  el('speaker').srcObject = null;
+  el('outgoing').value = '';
+  el('connect').disabled = el('end').disabled = true;
+  el('invite').disabled = el('answer').disabled = endingCall;
+}
+function readMessage(type) {
+  const description = JSON.parse(el('incoming').value);
+  if (description.type !== type || typeof description.sdp !== 'string')
+    throw Error('Paste the ' + type + ' message from the other window.');
+  return description;
+}
+async function start(isCaller) {
+  el('clip').disabled = el('replay').disabled = true;
+  el('testMic').disabled = true;
+  el('lines').replaceChildren();
+  el('invite').disabled = el('answer').disabled = true;
+  try {
+    const offer = isCaller ? null : readMessage('offer');
+    el('status').textContent = 'Waiting for microphone permission…';
+    mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true}});
+    peer = new RTCPeerConnection();
+    const pc = peer;
+    pc.ontrack = event => {
+      el('speaker').srcObject = event.streams[0];
+      event.track.addEventListener('ended', () => {
+        if (peer === pc) drainLive?.();
+      });
+      el('listen').disabled = false;
+    };
+    pc.onconnectionstatechange = () => { el('status').textContent = 'Call ' + pc.connectionState; };
+    mic.getTracks().forEach(track => pc.addTrack(track, mic));
+    if (offer) await pc.setRemoteDescription(offer);
+    await pc.setLocalDescription(isCaller ? await pc.createOffer() : await pc.createAnswer());
+    const deadline = Date.now() + 15000;
+    while (pc.iceGatheringState !== 'complete') {
+      if (Date.now() > deadline) throw Error('Network setup timed out. Try again.');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    el('outgoing').value = JSON.stringify(pc.localDescription);
+    el('status').textContent = isCaller ? 'Share your invitation.' : 'Send your reply to the caller.';
+    el('end').disabled = false;
+    el('connect').disabled = !isCaller;
+  } catch (error) { reset(); el('status').textContent = error.message; }
+}
+el('invite').onclick = () => start(true);
+el('answer').onclick = () => start(false);
+el('connect').onclick = async () => {
+  try { await peer.setRemoteDescription(readMessage('answer')); el('connect').disabled = true; }
+  catch (error) { el('status').textContent = error.message; }
+};
+el('end').onclick = () => { reset(true); el('incoming').value = ''; el('status').textContent = 'Call ended'; };
+window.addEventListener('pagehide', reset);
+</script>
+</html>
