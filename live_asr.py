@@ -18,6 +18,7 @@ from indic_asr import IndicRecognizer
 from speech_gate import Gate, load_detector
 from call_memory import CallMemory
 from automatic_review import PauseReview, ReviewPool, combine
+from shruti_primary import decision
 from word_selection import call_spellings, recover_english
 import shruti_review
 from code_mix import english_forms, opening_name, repair_script, written_languages
@@ -118,10 +119,13 @@ def run():
 
     def handle(socket):
         route = socket.request.path
-        smart = route.startswith("/smart/")
-        if smart:
+        primary_mode = route.startswith("/primary/")
+        smart = primary_mode or route.startswith("/smart/")
+        if primary_mode:
+            route = route.removeprefix("/primary")
+        elif smart:
             route = route.removeprefix("/smart")
-        hybrid = route.startswith("/hybrid/")
+        hybrid = not primary_mode and route.startswith("/hybrid/")
         if hybrid:
             route = route.removeprefix("/hybrid")
         filtered = route.startswith("/filtered/")
@@ -210,12 +214,23 @@ def run():
                     # Never delay a caption for a late or failed CPU check.
                     hint = check.result() if check and check.done() and not check.exception() else None
                     if specialist:
-                        specialist.feed(samples,quiet,final,previous,hint)
+                        routing_hint = hint
+                        if (primary_mode and quiet and not hint and early and early.done()
+                                and not early.cancelled() and not early.exception()
+                                and not re.search("[஀-௿ഀ-ൿ]", previous)):
+                            routing_hint = early.result()
+                        specialist.feed(samples,quiet,final,previous,routing_hint)
                     if final:
                         stream.opening_hint = hint
-                    text = inference.submit(stream.live_frame, samples, final).result()
+                    # A complete, timely specialist result can bypass the GPU tail.
+                    # Keep the full Gama final for ambiguous or potentially English turns.
+                    early_final = specialist.result() if final and primary_mode and specialist and quiet else None
+                    skip_tail = (early_final and not memory.learned and not recheck
+                                 and previous and not english_eligible(previous)
+                                 and decision(previous, early_final, specialist.code, hint=hint) == "shruti")
+                    text = previous if skip_tail else inference.submit(stream.live_frame, samples, final).result()
                     original = text
-                    if final and lang == "auto" and text:
+                    if final and not skip_tail and lang == "auto" and text:
                         if recheck and recheck.done() and not recheck.exception() and frames <= 55:
                             text = repair_script(text, recheck.result())
                             hint = recheck.result() or hint
@@ -247,6 +262,7 @@ def run():
                     base = None
                     pair = None
                     ready = False
+                    reason = "no-pair" if primary_mode and final else None
                     fused = False
                     before_words = None
                     vectors_job = None
@@ -254,7 +270,16 @@ def run():
                         pair = specialist.code
                         alternate = specialist.result()
                         ready = bool(alternate)
-                        if alternate and text and not verified and not memory.learned:
+                        if primary_mode:
+                            reason = decision(text, alternate, pair, hint=hint,
+                                              verified=verified, corrections=bool(memory.learned))
+                            if reason == "shruti":
+                                replacement = english_forms(alternate)
+                                if replacement != english_forms(text):
+                                    base = text
+                                text, source = replacement, "shruti"
+                                stream.detected = pair
+                        elif alternate and text and not verified and not memory.learned:
                             # Overlap the text alignment with the existing GPU word lookup.
                             if lang == "auto":
                                 vectors_job = inference.submit(stream.word_vectors)
@@ -268,7 +293,7 @@ def run():
                                 fused = merged != secondary
                                 stream.detected = pair
                     editable, adapted = [], []
-                    if final and text and lang == "auto":
+                    if final and text and lang == "auto" and source != "shruti":
                         raw, vectors = (vectors_job or inference.submit(stream.word_vectors)).result()
                         if verified and result["probability"] >= 0.95:
                             memory.observe(phrase, raw, vectors, text)
@@ -280,13 +305,13 @@ def run():
                             if raw == text.split():
                                 text, adapted = memory.revise_draft(raw, vectors, matches)
                     if final or text != previous:
-                        if not final and specialist and source == "gama" and text:
+                        if not final and specialist and not primary_mode and source == "gama" and text:
                             drafts_seen.append(text)
                         display = text
                         if final and not base and not verified and not adapted and lang in ("auto", "ta", "ml"):
                             display = english_forms(text)
                         spelling_changed = False
-                        if specialist and source == "gama" and not verified and not adapted and not memory.learned:
+                        if specialist and source in ("gama","shruti") and not verified and not adapted and not memory.learned:
                             rendered = call_spellings(display)
                             spelling_changed = rendered != display
                             if final and spelling_changed and before_words is None:
@@ -300,6 +325,8 @@ def run():
                             last=gate.last if gate else None, text=display, final=final,
                             languages=languages, language=acoustic or stream.detected, acoustic=acoustic,
                             original=english_forms(base) if base else (original if final and display != original and not verified and not adapted else None),
+                            decision=reason,
+                            skippedTail=bool(skip_tail),
                             reviewPair=pair, reviewReady=ready, reviewed=base is not None, fused=fused,
                             beforeWords=before_words, spellingChanged=spelling_changed,
                             ms=round((perf_counter() - start) * 1000),
@@ -340,6 +367,7 @@ def run():
             response.headers["X-ASR-Filter"] = "1" if detector else "0"
             response.headers["X-ASR-Drafts"] = "1" if drafts and drafts.enabled else "0"
             response.headers["X-ASR-Pairs"] = ",".join(sorted(pairs.installed))
+            response.headers["X-ASR-Primary"] = "1"
             return response
 
     with serve(handle, "127.0.0.1", 8766, max_size=5121, compression=None, process_request=health,

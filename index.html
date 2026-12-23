@@ -35,6 +35,7 @@ dialog input{display:block;padding:.6rem;font:inherit;width:90%}
 textarea{box-sizing:border-box;width:100%;height:5rem;font:14px monospace}
 button{font:inherit;margin:.25rem .25rem .25rem 0;padding:.4rem .8rem}
 label,output,audio{display:block;margin:.75rem 0}
+[hidden]{display:none!important}
 </style>
 <h1>Swara</h1>
 <main id="main"></main>
@@ -56,6 +57,7 @@ label,output,audio{display:block;margin:.75rem 0}
     <select id="engine">
       <option value="baseline">Whisper / IndicConformer</option>
       <option value="gama" disabled>Gama · offline</option>
+      <option value="primary" disabled>Shruti · Gama drafts · local</option>
       <option value="gemini" disabled>Gemini Transcribe 1 · cloud</option>
       <option value="gemini-live" disabled>Gemini Transcribe Live 1 · cloud</option>
     </select>
@@ -84,6 +86,7 @@ label,output,audio{display:block;margin:.75rem 0}
   <label id="draftRow" hidden><input type="checkbox" id="drafts"> Show early SraVaani drafts
     <small>Experimental · Gama takes over as soon as it has text. The first words may change.</small>
   </label>
+  <small id="primaryHelp" hidden>Gama streams drafts and detects the language. Shruti finalizes Tamil or Malayalam with English during the pause. Gama covers other languages and late or conflicting results. The first words can change.</small>
   <label id="reviewRow" hidden>Shruti review for Gama
     <select id="review">
       <option value="auto" disabled>Automatic · Tamil or Malayalam + English</option>
@@ -137,6 +140,7 @@ async function checkEngine() {
     if (!response.ok) return;
     const engines = await response.json();
     gamaAvailable = engines.gama;
+    el('engine').querySelector('[value="primary"]').disabled = !engines.shrutiPrimary;
     draftsAvailable = !!engines.drafts && gamaAvailable;
     el('draftRow').hidden = !draftsAvailable || el('engine').value !== 'gama';
     const installed = engines.shruti || [];
@@ -161,7 +165,7 @@ async function checkEngine() {
     option.disabled = !engines.gama;
     filterAvailable = engines.filtered;
     el('previewRow').hidden = !gamaAvailable || !filterAvailable;
-    el('filterRow').hidden = !filterAvailable || el('engine').value !== 'gama';
+    el('filterRow').hidden = !filterAvailable || !['gama','primary'].includes(el('engine').value);
     if (engines.loading) {
       option.textContent = 'Gama · starting…';
       setTimeout(checkEngine, 2000);
@@ -225,7 +229,9 @@ function finishRecording() {
     ? 'Recording complete' : 'Recording complete · no speech recognized';
 }
 el('engine').onchange = () => {
-  const live = el('engine').value === 'gama';
+  const primary = el('engine').value === 'primary';
+  const live = primary || el('engine').value === 'gama';
+  el('primaryHelp').hidden = !primary;
   const streaming = el('engine').value === 'gemini-live';
   const cloud = streaming || el('engine').value === 'gemini';
   el('cloudNote').textContent = streaming
@@ -241,8 +247,8 @@ el('engine').onchange = () => {
     languageChosen = false;
   }
   el('filterRow').hidden = !live || !filterAvailable;
-  el('draftRow').hidden = !live || !draftsAvailable;
-  el('reviewRow').hidden = !live || !reviewAvailable;
+  el('draftRow').hidden = !live || primary || !draftsAvailable;
+  el('reviewRow').hidden = !live || primary || !reviewAvailable;
   for (const option of el('language').options) {
     if (option.value.endsWith('-native')) option.disabled = live || cloud;
   }
@@ -331,7 +337,8 @@ function showFinal(text, result) {
   if (result?.original) {
     const note = document.createElement('details');
     const label = document.createElement('summary');
-    label.textContent = result.spellingChanged && !result.reviewed ? 'English spelling · see original' :
+    label.textContent = result.source === 'shruti' ? 'Shruti final · see Gama caption' :
+      result.spellingChanged && !result.reviewed ? 'English spelling · see original' :
       result.fused ? 'Combined caption · see Gama original' :
       result.reviewed ? 'Shruti review · see Gama caption' : 'Mixed-language adjustment · see original';
     note.append(label, result.original);
@@ -533,14 +540,15 @@ async function startLive(session, cloud = false) {
   await session.audioWorklet.addModule('/live-capture.js');
   if (context !== session) return;
   const filtered = !cloud && filterAvailable && el('filter').checked;
-  const mode = !cloud && reviewAvailable && el('review').value;
+  const primary = !cloud && el('engine').value === 'primary';
+  const mode = !cloud && !primary && reviewAvailable && el('review').value;
   const automatic = mode === 'auto';
   const reviewer = !automatic && mode;
   const localAudio = new Map();
   let reviewStart = 1;
   const language = el('language').value;
-  const hybrid = !cloud && draftsAvailable && el('drafts').checked;
-  const route = (automatic ? '/smart' : '') + (hybrid ? '/hybrid' : '') +
+  const hybrid = !cloud && !primary && draftsAvailable && el('drafts').checked;
+  const route = (primary ? '/primary' : automatic ? '/smart' : '') + (hybrid ? '/hybrid' : '') +
     (filtered ? '/filtered/' : '/listen/');
   const connection = socket = new WebSocket('ws://127.0.0.1:8766' + route + language);
   const times = new Map();
@@ -687,6 +695,8 @@ async function startLive(session, cloud = false) {
       for (const i of localAudio.keys()) if (i <= result.frame) localAudio.delete(i);
     }
     const source = result.source === 'sravaani' ? 'SraVaani' :
+      result.source === 'shruti' ? 'Shruti · ' + (result.reviewPair === 'ta' ? 'Tamil' : 'Malayalam') :
+      primary && result.final ? 'Gama fallback' :
       result.reviewed ? 'Gama + Shruti · ' + (result.reviewPair === 'ta' ? 'Tamil' : 'Malayalam') : 'Gama';
     el('progress').textContent = (result.final ? 'Final' : 'Draft') +
       ' · ' + source + ' · ' + result.ms + ' ms on server';
@@ -732,7 +742,11 @@ async function startCaptions(testing, file) {
       const decoded = await session.decodeAudioData(await file.arrayBuffer());
       if (session !== context) return;
       // Only the batch recognizer needs trailing silence for endpoint detection.
-      const padding = ['gama', 'gemini-live'].includes(el('engine').value) ? 0 : 16000;
+      // File playback can end mid-word. Give the local recognizer the same
+      // four quiet frames it gets at a normal live pause before draining.
+      const local = ['gama', 'primary'].includes(el('engine').value);
+      const padding = local ? (1280 - decoded.length % 1280) % 1280 + 4 * 1280 :
+        el('engine').value === 'gemini-live' ? 0 : 16000;
       const padded = session.createBuffer(1, decoded.length + padding, 16000);
       const mono = padded.getChannelData(0);
       for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
@@ -752,7 +766,7 @@ async function startCaptions(testing, file) {
       }
       testStream = stream;
     }
-    if (el('engine').value === 'gama') return await startLive(session);
+    if (['gama','primary'].includes(el('engine').value)) return await startLive(session);
     if (el('engine').value === 'gemini-live') return await startGeminiLive(session);
     const cloud = el('engine').value === 'gemini';
     if (cloud && gamaAvailable) return await startLive(session, true);

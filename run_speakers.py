@@ -26,7 +26,11 @@ def run(engine, item):
     else:
         info = {}
         events, verified = gama(
-            x, item["lang"] if engine == "pair" else "auto", metadata=info, smart=engine == "smart"
+            x,
+            item["lang"] if engine == "pair" else "auto",
+            metadata=info,
+            smart=engine == "smart",
+            primary=engine == "primary",
         )
         m = metrics(events, "", len(x) / 16000)
         result = {k: m[k] for k in ("text", "first_ms", "stable_ms", "tail_ms")}
@@ -50,9 +54,10 @@ def paired_timing(data, label):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("engine", choices=["auto", "pair", "shruti", "smart", "compare"])
+    parser.add_argument("engine", choices=["auto", "pair", "shruti", "smart", "primary", "compare"])
     parser.add_argument("--jobs", type=int, default=1)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--fresh", action="store_const", dest="split", const="primary")
     for split in ("timing", "extra", "eval", "confirm", "fusion", "words", "calls"):
         group.add_argument("--" + split, action="store_const", dest="split", const=split)
     parser.add_argument("--label", default="")

@@ -116,6 +116,7 @@ class Handler(BaseHTTPRequestHandler):
             filtered = False
             drafts = False
             review_pairs = []
+            has_primary = False
             try:
                 probe.request("GET", "/ready")
                 response = probe.getresponse()
@@ -124,6 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                 filtered = response.getheader("X-ASR-Filter") == "1"
                 drafts = response.getheader("X-ASR-Drafts") == "1"
                 review_pairs = response.getheader("X-ASR-Pairs","").split(",")
+                has_primary = response.getheader("X-ASR-Primary") == "1"
             except (OSError, HTTPException):
                 available = False
             finally:
@@ -132,6 +134,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(json.dumps({"gama": available, "loading": loading, "device": device,
                                      "shruti": shruti_review.available(), "drafts": drafts,
                                      "autoReview": {"ta","ml"}.issubset(review_pairs),
+                                     "shrutiPrimary": has_primary and {"ta","ml"}.issubset(review_pairs),
                                      "filtered": filtered, "gemini": bool(gemini_key),
                                      "geminiLive": live_ready.is_set()}).encode(),
                          "application/json")

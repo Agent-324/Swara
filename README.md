@@ -16,6 +16,33 @@ to the local process, including silence. It uses the Silero v6 model bundled
 with faster-whisper. It filters pauses and boosts quiet audio. It cannot
 separate overlapping speakers. Leave it off for the original volume detector.
 
+### Shruti finals with Gama drafts
+
+Choose **Shruti · Gama drafts · local** under **Recognition engine** and
+**Auto-detect** under language. Both local Shruti packs must be installed in
+the Gama environment. A known Tamil or Malayalam pair can also be selected.
+The automatic route uses Gama's streaming script and available local audio
+evidence to choose one bilingual model per phrase. It can switch between
+Tamil–English and Malayalam–English in the same call. Hearing both Indian
+languages within one phrase remains difficult.
+
+Shruti runs on the CPU as soon as an existing pause starts. Its final can
+replace the opening or the whole draft. If the language is uncertain, the
+worker is busy or late, numeric strings disagree, or output is implausible,
+Gama covers the turn. No caption waits for the CPU model. The progress line
+identifies the source. Expand a changed line to compare it with Gama. On the
+fast path this comparison is the last Gama draft, which may be incomplete.
+Shruti finals do not have Gama's word-level correction controls. Existing
+manual corrections keep Gama in charge until cleared. The Gama engine with
+automatic review remains available for more stable drafts.
+
+For local file replay Swara finishes the last 80 ms packet and supplies
+four quiet packets so the final phrase gets the same pause as live audio.
+This padding is confined to file playback. Stopping a live session can
+still flush the last phrase directly to Gama.
+
+See the [primary ASR comparison](docs/shruti-primary.md).
+
 ### Optional early drafts
 
 Run `start.cmd --hybrid` for the experimental local GPU mode. When Gama is ready,

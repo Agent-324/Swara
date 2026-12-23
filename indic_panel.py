@@ -23,21 +23,27 @@ def annotate(m):
     return "{" + word + "}" if re.fullmatch("[a-zA-Z][a-zA-Z '-]{1,32}", word) else ""
 
 
-def add_indic(folder, fusion=False, words=False, calls=False):
+def add_indic(folder, fusion=False, words=False, calls=False, primary=False):
     import duckdb
     import soundfile as sf
 
-    words = words or calls
+    words = words or calls or primary
     rng = random.Random(19044 if calls else 19043 if words else 19042 if fusion else 19041)
     db = duckdb.connect(config={"threads": 2, "memory_limit": "600MB"})
     data = json.loads((ROOT / "manifest.json").read_text(encoding="utf8"))
     prefix = "calls" if calls else "words" if words else "fusion-iv" if fusion else "extra"
+    if primary:
+        prefix = "primary"
+        rng = random.Random(19045)
     data = [x for x in data if not x["id"].startswith(prefix + "-")]
     extra = []
     seen = {x["speaker"] for x in data} if fusion or words else set()
     for lang, name in (("ta", "tamil"), ("ml", "malayalam")):
         shard = "valid-00001*.parquet" if words else "valid-00000*.parquet"
-        ds = db.read_parquet(str(next((folder / name).glob(shard))))
+        if primary:
+            ds = db.read_parquet(str(folder / name / "valid-*.parquet"))
+        else:
+            ds = db.read_parquet(str(next((folder / name).glob(shard))))
         rows = ds.select(
             "speaker_id,district,gender,duration,unsanitized_normalized,"
             "audio_filepath.path,scenario"
@@ -45,7 +51,7 @@ def add_indic(folder, fusion=False, words=False, calls=False):
         rng.shuffle(rows)
         candidates = []
         for sid, district, gender, length, reference, fn, scenario in rows:
-            if not (1.8 <= length <= 8 and district):
+            if not (1.8 <= length <= (9 if primary else 8) and district):
                 continue
             if scenario not in (("Conversation", "Extempore") if words else ("Extempore",)):
                 continue
@@ -66,13 +72,7 @@ def add_indic(folder, fusion=False, words=False, calls=False):
             selected[fn] = {
                 "id": f"{prefix}-{lang}-{i:03}",
                 "lang": lang,
-                "split": "calls"
-                if calls
-                else "words"
-                if words
-                else "fusion"
-                if fusion
-                else "extra",
+                "split": "fusion" if fusion else prefix,
                 "scenario": scenario,
                 "speaker": sid,
                 "district": district,
@@ -105,4 +105,5 @@ if __name__ == "__main__":
         "--fusion" in sys.argv[2:],
         "--words" in sys.argv[2:],
         "--calls" in sys.argv[2:],
+        "--primary" in sys.argv[2:],
     )

@@ -32,11 +32,13 @@ def packets(signal, start):
         yield padded[i:i+1280], i >= len(signal), i+1280 == len(padded)
 
 
-def gama(signal, language, hybrid=False, sources=None, metadata=None, smart=False):
+def gama(signal, language, hybrid=False, sources=None, metadata=None, smart=False, primary=False):
     from websockets.sync.client import connect
     events = []
     route = "/hybrid/listen/" if hybrid else "/listen/"
-    if smart:
+    if primary:
+        route = "/primary" + route
+    elif smart:
         route = "/smart" + route
     with connect("ws://127.0.0.1:8766" + route + language,
                  origin="http://127.0.0.1:8765", compression=None) as ws:
@@ -53,11 +55,14 @@ def gama(signal, language, hybrid=False, sources=None, metadata=None, smart=Fals
             if sources is not None:
                 sources.append(data.get("source", "gama"))
             if data["final"]:
-                if data.get("source", "gama") != "gama":
-                    raise RuntimeError("Only Gama may finalize a hybrid caption")
+                if data.get("source", "gama") not in (("gama","shruti") if primary else ("gama",)):
+                    raise RuntimeError("Unexpected final caption source")
                 if metadata is not None:
                     metadata.update(acoustic=data.get("acoustic"), languages=data.get("languages"))
-                    if smart:
+                    if primary:
+                        metadata.update(decision=data["decision"],source=data["source"],
+                                        skipped_tail=data["skippedTail"])
+                    if smart or primary:
                         if "reviewPair" not in data:
                             raise RuntimeError("Start an updated Swara worker with automatic review")
                         metadata.update(pair=data["reviewPair"],ready=data["reviewReady"],fused=data.get("fused",False),

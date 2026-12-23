@@ -94,3 +94,19 @@ The diagnostic needs the original private fusion recordings and predictions. The
 ~~~powershell
 .venv/Scripts/python.exe -X utf8 -c "from word_report import accuracy; accuracy()"
 ~~~
+
+### Shruti as the primary recognizer
+
+The [primary ASR test](shruti-primary.md) uses both validation shards after all preceding panels. It reserves another 50 speakers per language. Run the timing tests without other calls or background inference. Use a separate results folder for a new run to avoid resuming previously saved predictions.
+
+~~~powershell
+.venv/Scripts/python.exe indic_panel.py $indic --primary
+& $py run_speakers.py smart --timing --label=-beforeprimary
+& $py run_speakers.py smart --fresh --jobs 4
+& $py run_speakers.py primary --fresh --jobs 4
+& $py run_speakers.py primary --timing
+& $py run_speakers.py primary --calls --jobs 3
+.venv/Scripts/python.exe -X utf8 primary_report.py
+~~~
+
+The earlier 37-token diagnostic needs the original private predictions for the `calls` panel. Run `.venv/Scripts/python.exe -X utf8 -c "from primary_report import quality; quality()"` to evaluate just the 100 fresh speakers.
