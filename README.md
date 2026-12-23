@@ -52,6 +52,11 @@ Both checks use text already available at finalization.
 See the [stability and Malayalam results](docs/stable-captions.md) and the
 [original primary ASR comparison](docs/shruti-primary.md).
 
+An optional [adapted Malayalam decoder](docs/ml-adaptation.md) can be
+enabled with `start.cmd --ml-adapted` after local installation. It recovered
+two more tagged English words on held-out speech but increased overall
+Malayalam word error. The original pack remains the default.
+
 ### Optional early drafts
 
 Run `start.cmd --hybrid` for the experimental local GPU mode. When Gama is ready,

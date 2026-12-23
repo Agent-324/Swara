@@ -78,6 +78,8 @@ def prefer_english(text, review, hint, *, automatic=True):
 
 
 def run():
+    if "--ml-adapted" in sys.argv:
+        shruti_review.enable_adaptation()
     gpu = "--cpu" not in sys.argv and torch.cuda.is_available()
     chunk = 1 if gpu else 7
     if not gpu:
@@ -376,6 +378,7 @@ def run():
             response.headers["X-ASR-Drafts"] = "1" if drafts and drafts.enabled else "0"
             response.headers["X-ASR-Pairs"] = ",".join(sorted(pairs.installed))
             response.headers["X-ASR-Primary"] = "1"
+            response.headers["X-ASR-ML-Adapted"] = "1" if shruti_review.ADAPTED else "0"
             return response
 
     with serve(handle, "127.0.0.1", 8766, max_size=5121, compression=None, process_request=health,
