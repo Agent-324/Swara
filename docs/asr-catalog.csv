@@ -1,0 +1,456 @@
+Hugging Face repository,model card,target language tags,streaming tag,code mixing tag,license tag
+Systran/faster-whisper-small,https://huggingface.co/Systran/faster-whisper-small,en hi ta ml,0,0,mit
+openai/whisper-small,https://huggingface.co/openai/whisper-small,en hi ta ml,0,0,apache-2.0
+openai/whisper-base,https://huggingface.co/openai/whisper-base,en hi ta ml,0,0,apache-2.0
+openai/whisper-large-v3-turbo,https://huggingface.co/openai/whisper-large-v3-turbo,en hi ta ml,0,0,mit
+Systran/faster-whisper-base,https://huggingface.co/Systran/faster-whisper-base,en hi ta ml,0,0,mit
+openai/whisper-large-v3,https://huggingface.co/openai/whisper-large-v3,en hi ta ml,0,0,apache-2.0
+Systran/faster-whisper-medium,https://huggingface.co/Systran/faster-whisper-medium,en hi ta ml,0,0,mit
+MahmoudAshraf/mms-300m-1130-forced-aligner,https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner,en hi ta ml,0,0,cc-by-nc-4.0
+Systran/faster-whisper-tiny,https://huggingface.co/Systran/faster-whisper-tiny,en hi ta ml,0,0,mit
+Systran/faster-whisper-large-v3,https://huggingface.co/Systran/faster-whisper-large-v3,en hi ta ml,0,0,mit
+handy-computer/whisper-large-v3-gguf,https://huggingface.co/handy-computer/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+openai/whisper-tiny,https://huggingface.co/openai/whisper-tiny,en hi ta ml,0,0,apache-2.0
+handy-computer/whisper-large-v3-turbo-gguf,https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,mit
+facebook/seamless-m4t-v2-large,https://huggingface.co/facebook/seamless-m4t-v2-large,en hi ta ml,0,0,cc-by-nc-4.0
+deepdml/faster-whisper-large-v3-turbo-ct2,https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2,en hi ta ml,0,0,mit
+facebook/mms-1b-all,https://huggingface.co/facebook/mms-1b-all,en hi ta ml,0,0,cc-by-nc-4.0
+openai/whisper-medium,https://huggingface.co/openai/whisper-medium,en hi ta ml,0,0,apache-2.0
+handy-computer/whisper-medium-gguf,https://huggingface.co/handy-computer/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+ARTPARK-IISc/SraVaani-0.5-live,https://huggingface.co/ARTPARK-IISc/SraVaani-0.5-live,en hi ta ml,1,0,mit
+Systran/faster-whisper-large-v2,https://huggingface.co/Systran/faster-whisper-large-v2,en hi ta ml,0,0,mit
+openai/whisper-large-v2,https://huggingface.co/openai/whisper-large-v2,en hi ta ml,0,0,apache-2.0
+facebook/mms-1b-fl102,https://huggingface.co/facebook/mms-1b-fl102,en hi ta ml,0,0,cc-by-nc-4.0
+handy-computer/whisper-small-gguf,https://huggingface.co/handy-computer/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+Cis-Labs/omniasr-ctc-300m-forced-aligner,https://huggingface.co/Cis-Labs/omniasr-ctc-300m-forced-aligner,en hi ta ml,0,0,apache-2.0
+Zoont/faster-whisper-large-v3-turbo-int8-ct2,https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2,en hi ta ml,0,0,mit
+bodhan-ai/indic-transcribe-core,https://huggingface.co/bodhan-ai/indic-transcribe-core,en hi ta ml,0,1,other
+handy-computer/whisper-tiny-gguf,https://huggingface.co/handy-computer/whisper-tiny-gguf,en hi ta ml,0,0,apache-2.0
+handy-computer/whisper-large-v2-gguf,https://huggingface.co/handy-computer/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+openai/whisper-large,https://huggingface.co/openai/whisper-large,en hi ta ml,0,0,apache-2.0
+amx-community/whisper-large-v3-turbo-GGUF,https://huggingface.co/amx-community/whisper-large-v3-turbo-GGUF,en hi ta ml,0,0,mit
+xkeyC/whisper-large-v3-turbo-gguf,https://huggingface.co/xkeyC/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,mit
+handy-computer/whisper-base-gguf,https://huggingface.co/handy-computer/whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+bodhan-ai/indic-transcribe-flex,https://huggingface.co/bodhan-ai/indic-transcribe-flex,en hi ta ml,0,1,other
+ARTPARK-IISc/SraVaani-1.0,https://huggingface.co/ARTPARK-IISc/SraVaani-1.0,en hi ta ml,0,0,mit
+Systran/faster-whisper-large-v1,https://huggingface.co/Systran/faster-whisper-large-v1,en hi ta ml,0,0,mit
+OpenVINO/whisper-large-v3-turbo-int8-ov,https://huggingface.co/OpenVINO/whisper-large-v3-turbo-int8-ov,en hi ta ml,0,0,mit
+ai4bharat/indic-seamless,https://huggingface.co/ai4bharat/indic-seamless,en hi ta ml,0,0,cc-by-nc-4.0
+litert-community/whisper-tiny,https://huggingface.co/litert-community/whisper-tiny,en hi ta ml,0,0,apache-2.0
+handy-computer/whisper-large-gguf,https://huggingface.co/handy-computer/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+guillaumekln/faster-whisper-base,https://huggingface.co/guillaumekln/faster-whisper-base,en hi ta ml,0,0,mit
+guillaumekln/faster-whisper-tiny,https://huggingface.co/guillaumekln/faster-whisper-tiny,en hi ta ml,0,0,mit
+guillaumekln/faster-whisper-small,https://huggingface.co/guillaumekln/faster-whisper-small,en hi ta ml,0,0,mit
+onnx-community/mms-300m-1130-forced-aligner-ONNX,https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX,en hi ta ml,0,0,cc-by-nc-4.0
+guillaumekln/faster-whisper-large-v2,https://huggingface.co/guillaumekln/faster-whisper-large-v2,en hi ta ml,0,0,mit
+unsloth/whisper-large-v3,https://huggingface.co/unsloth/whisper-large-v3,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-large-v3-turbo-fp16-ov,https://huggingface.co/OpenVINO/whisper-large-v3-turbo-fp16-ov,en hi ta ml,0,0,mit
+OpenVINO/whisper-large-v3-int8-ov,https://huggingface.co/OpenVINO/whisper-large-v3-int8-ov,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-base-int8-ov,https://huggingface.co/OpenVINO/whisper-base-int8-ov,en hi ta ml,0,0,apache-2.0
+FastFlowLM/Whisper-V3-Turbo-NPU2,https://huggingface.co/FastFlowLM/Whisper-V3-Turbo-NPU2,en hi ta ml,0,0,mit
+guillaumekln/faster-whisper-medium,https://huggingface.co/guillaumekln/faster-whisper-medium,en hi ta ml,0,0,mit
+mlx-community/whisper-tiny-asr-fp16,https://huggingface.co/mlx-community/whisper-tiny-asr-fp16,en hi ta ml,0,0,apache-2.0
+unsloth/whisper-large-v3-turbo,https://huggingface.co/unsloth/whisper-large-v3-turbo,en hi ta ml,0,0,mit
+ghostwriter-app/whisper-large-v3-gguf,https://huggingface.co/ghostwriter-app/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+Daniel178452/whisper-large-v3-gguf,https://huggingface.co/Daniel178452/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+Daniel178452/whisper-large-v3-turbo-gguf,https://huggingface.co/Daniel178452/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,mit
+istupakov/whisper-base-onnx,https://huggingface.co/istupakov/whisper-base-onnx,en hi ta ml,0,0,apache-2.0
+unsloth/whisper-small,https://huggingface.co/unsloth/whisper-small,en hi ta ml,0,0,apache-2.0
+mlx-community/whisper-small-asr-fp16,https://huggingface.co/mlx-community/whisper-small-asr-fp16,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-base-fp16-ov,https://huggingface.co/OpenVINO/whisper-base-fp16-ov,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-tiny-int8-ov,https://huggingface.co/OpenVINO/whisper-tiny-int8-ov,en hi ta ml,0,0,apache-2.0
+aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-CoreML-INT8,https://huggingface.co/aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-CoreML-INT8,en hi ta ml,1,0,openmdw-1.1
+Prahaladha/hima-asr,https://huggingface.co/Prahaladha/hima-asr,en hi ta ml,0,1,other
+aTrain-core/faster-whisper-large-v3-turbo,https://huggingface.co/aTrain-core/faster-whisper-large-v3-turbo,en hi ta ml,0,0,mit
+OpenVINO/whisper-large-v3-fp16-ov,https://huggingface.co/OpenVINO/whisper-large-v3-fp16-ov,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-large-v3-turbo-gguf,https://huggingface.co/ghostwriter-app/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,mit
+OpenVINO/whisper-medium-int8-ov,https://huggingface.co/OpenVINO/whisper-medium-int8-ov,en hi ta ml,0,0,apache-2.0
+mlx-community/whisper-large-v3-asr-fp16,https://huggingface.co/mlx-community/whisper-large-v3-asr-fp16,en hi ta ml,0,0,apache-2.0
+mlx-community/whisper-base-asr-fp16,https://huggingface.co/mlx-community/whisper-base-asr-fp16,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-small-gguf,https://huggingface.co/ghostwriter-app/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+aTrain-core/faster-whisper-large-v3,https://huggingface.co/aTrain-core/faster-whisper-large-v3,en hi ta ml,0,0,mit
+xix3r/voxix-whisper-large-v3-gguf,https://huggingface.co/xix3r/voxix-whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+cstr/VibeVoice-7B-GGUF,https://huggingface.co/cstr/VibeVoice-7B-GGUF,en hi ta ml,0,0,mit
+OpenVINO/whisper-large-v3-turbo-int4-ov,https://huggingface.co/OpenVINO/whisper-large-v3-turbo-int4-ov,en hi ta ml,0,0,mit
+voconly-org/whisper-large-v3-turbo-gguf,https://huggingface.co/voconly-org/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-large-v2-gguf,https://huggingface.co/ghostwriter-app/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+vonjack/whisper-large-v3-gguf,https://huggingface.co/vonjack/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+unsloth/whisper-tiny,https://huggingface.co/unsloth/whisper-tiny,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-base-gguf,https://huggingface.co/GhaythMahadin/whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+epapanita/whisper-large-v3-gguf,https://huggingface.co/epapanita/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-large-gguf,https://huggingface.co/ghostwriter-app/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+OpenFlowLM/whisper-large-v3-turbo-OpenFLM-GGUF,https://huggingface.co/OpenFlowLM/whisper-large-v3-turbo-OpenFLM-GGUF,en hi ta ml,0,0,apache-2.0
+epapanita/whisper-small-gguf,https://huggingface.co/epapanita/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+epapanita/whisper-large-v2-gguf,https://huggingface.co/epapanita/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-small-gguf,https://huggingface.co/GhaythMahadin/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-large-v2-gguf,https://huggingface.co/GhaythMahadin/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+unsloth/whisper-base,https://huggingface.co/unsloth/whisper-base,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-large-gguf,https://huggingface.co/GhaythMahadin/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+Close180/whisper-large-v3-turbo-gguf,https://huggingface.co/Close180/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+microsoft/paza-whisper-large-v3-turbo,https://huggingface.co/microsoft/paza-whisper-large-v3-turbo,en hi ta ml,0,0,mit
+epapanita/whisper-base-gguf,https://huggingface.co/epapanita/whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+SVECTOR-CORPORATION/SPTK-2,https://huggingface.co/SVECTOR-CORPORATION/SPTK-2,en hi ta ml,0,0,other
+Atomic-Germ/whisper-large-v3-turbo-OpenFLM-GGUF,https://huggingface.co/Atomic-Germ/whisper-large-v3-turbo-OpenFLM-GGUF,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-base-gguf,https://huggingface.co/ghostwriter-app/whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-tiny-fp16-ov,https://huggingface.co/OpenVINO/whisper-tiny-fp16-ov,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-large-v3-gguf,https://huggingface.co/GhaythMahadin/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+arrayiterator/faster-whisper-large-v3-turbo-int8-ct2,https://huggingface.co/arrayiterator/faster-whisper-large-v3-turbo-int8-ct2,en hi ta ml,0,0,mit
+avericaai/whisper-medium-gguf,https://huggingface.co/avericaai/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-medium-gguf,https://huggingface.co/ghostwriter-app/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+paribompally/indic-transcribe-flex-gguf,https://huggingface.co/paribompally/indic-transcribe-flex-gguf,en hi ta ml,0,0,other
+epapanita/whisper-large-v3-turbo-gguf,https://huggingface.co/epapanita/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+Litovation/whisper-medium-gguf,https://huggingface.co/Litovation/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-medium-fp16-ov,https://huggingface.co/OpenVINO/whisper-medium-fp16-ov,en hi ta ml,0,0,apache-2.0
+SoybeanMilk/faster-whisper-Breeze-ASR-25,https://huggingface.co/SoybeanMilk/faster-whisper-Breeze-ASR-25,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-tiny-gguf,https://huggingface.co/GhaythMahadin/whisper-tiny-gguf,en hi ta ml,0,0,apache-2.0
+tryambientai/whisper-large-gguf,https://huggingface.co/tryambientai/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+ghostwriter-app/whisper-tiny-gguf,https://huggingface.co/ghostwriter-app/whisper-tiny-gguf,en hi ta ml,0,0,apache-2.0
+tryambientai/whisper-large-v3-gguf,https://huggingface.co/tryambientai/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+facebook/mms-1b-l1107,https://huggingface.co/facebook/mms-1b-l1107,en hi ta ml,0,0,cc-by-nc-4.0
+adidsh/indic-transcribe-core-int8-onnx,https://huggingface.co/adidsh/indic-transcribe-core-int8-onnx,en hi ta ml,0,0,other
+Henil1/Sravaani-1.0-GGUF,https://huggingface.co/Henil1/Sravaani-1.0-GGUF,en hi ta ml,0,0,mit
+cstr/whisper-large-v3-turbo-int8_float32,https://huggingface.co/cstr/whisper-large-v3-turbo-int8_float32,en hi ta ml,0,0,apache-2.0
+Half-a-Revolution/whisper-large-v3-turbo-gguf,https://huggingface.co/Half-a-Revolution/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,mit
+TheAnimatrix/indic-transcribe-flex-gguf,https://huggingface.co/TheAnimatrix/indic-transcribe-flex-gguf,en hi ta ml,0,1,other
+adidsh/indic-transcribe-flex-int8-onnx,https://huggingface.co/adidsh/indic-transcribe-flex-int8-onnx,en hi ta ml,0,0,other
+mrsoundmind/whisper-large-v3-gguf,https://huggingface.co/mrsoundmind/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+kjarni-ai/whisper-small,https://huggingface.co/kjarni-ai/whisper-small,en hi ta ml,0,0,apache-2.0
+Trendency/whisper-large-v3-hu,https://huggingface.co/Trendency/whisper-large-v3-hu,en hi ta ml,0,0,apache-2.0
+GhaythMahadin/whisper-large-v3-turbo-gguf,https://huggingface.co/GhaythMahadin/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+harikanth/indic-conformer-600m-multilingual-coreml,https://huggingface.co/harikanth/indic-conformer-600m-multilingual-coreml,hi ta ml,0,0,mit
+praveenchand/Dhvani-ASR,https://huggingface.co/praveenchand/Dhvani-ASR,en hi ta ml,0,0,cc-by-4.0
+memoravox/whisper-large-gguf,https://huggingface.co/memoravox/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+epapanita/whisper-tiny-gguf,https://huggingface.co/epapanita/whisper-tiny-gguf,en hi ta ml,0,0,apache-2.0
+voicetide/whisper-large-v3-gguf,https://huggingface.co/voicetide/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+tryambientai/whisper-large-v2-gguf,https://huggingface.co/tryambientai/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+tryambientai/whisper-large-v3-turbo-gguf,https://huggingface.co/tryambientai/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+lipik/whisper-large-v3-gguf,https://huggingface.co/lipik/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+musahyderr/whisper-small-gguf,https://huggingface.co/musahyderr/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+xix3r/voxix-whisper-large-v2-gguf,https://huggingface.co/xix3r/voxix-whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+memoravox/whisper-large-v2-gguf,https://huggingface.co/memoravox/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+voicetide/whisper-large-v2-gguf,https://huggingface.co/voicetide/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+alekringtonnn-ai/zubr-whisper,https://huggingface.co/alekringtonnn-ai/zubr-whisper,en hi ta ml,0,0,apache-2.0
+xix3r/voxix-whisper-large-gguf,https://huggingface.co/xix3r/voxix-whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+myflow-ai/whisper-large-v3-gguf,https://huggingface.co/myflow-ai/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+memoravox/whisper-large-v3-gguf,https://huggingface.co/memoravox/whisper-large-v3-gguf,en hi ta ml,0,0,apache-2.0
+voicetide/whisper-large-gguf,https://huggingface.co/voicetide/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+mrsoundmind/whisper-large-v3-turbo-gguf,https://huggingface.co/mrsoundmind/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+Close180/whisper-small-gguf,https://huggingface.co/Close180/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+sraivante/SraVaani-1.0-MoE,https://huggingface.co/sraivante/SraVaani-1.0-MoE,en hi ta ml,0,0,mit
+lipik/whisper-medium-gguf,https://huggingface.co/lipik/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+memoravox/whisper-medium-gguf,https://huggingface.co/memoravox/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+DictionLabs/indic-conformer-600m-multilingual,https://huggingface.co/DictionLabs/indic-conformer-600m-multilingual,hi ta ml,0,0,mit
+Serkan007/openai-whisper-medium,https://huggingface.co/Serkan007/openai-whisper-medium,en hi ta ml,0,0,apache-2.0
+Serkan007/openai-whisper-large-v2,https://huggingface.co/Serkan007/openai-whisper-large-v2,en hi ta ml,0,0,apache-2.0
+Serkan007/openai-whisper-large,https://huggingface.co/Serkan007/openai-whisper-large,en hi ta ml,0,0,apache-2.0
+Serkan007/openai-whisper-tiny,https://huggingface.co/Serkan007/openai-whisper-tiny,en hi ta ml,0,0,apache-2.0
+loom-ai-org/whisper-small-loom,https://huggingface.co/loom-ai-org/whisper-small-loom,en hi ta ml,0,0,apache-2.0
+Serkan007/openai-whisper-large-v3-turbo,https://huggingface.co/Serkan007/openai-whisper-large-v3-turbo,en hi ta ml,0,0,mit
+Serkan007/openai-whisper-small,https://huggingface.co/Serkan007/openai-whisper-small,en hi ta ml,0,0,apache-2.0
+Serkan007/openai-whisper-large-v3,https://huggingface.co/Serkan007/openai-whisper-large-v3,en hi ta ml,0,0,apache-2.0
+Serkan007/openai-whisper-base,https://huggingface.co/Serkan007/openai-whisper-base,en hi ta ml,0,0,apache-2.0
+memoravox/whisper-large-v3-turbo-gguf,https://huggingface.co/memoravox/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+V3SPER/sravaani-1.0-gguf,https://huggingface.co/V3SPER/sravaani-1.0-gguf,en hi ta ml,0,0,mit
+mrsoundmind/whisper-small-gguf,https://huggingface.co/mrsoundmind/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+lipik/whisper-large-v3-turbo-gguf,https://huggingface.co/lipik/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+sairaph-official/whisper-tiny-9d0bc31,https://huggingface.co/sairaph-official/whisper-tiny-9d0bc31,en hi ta ml,0,0,apache-2.0
+xix3r/voxix-whisper-large-v3-turbo-gguf,https://huggingface.co/xix3r/voxix-whisper-large-v3-turbo-gguf,en hi ta ml,0,0,apache-2.0
+memoravox/whisper-small-gguf,https://huggingface.co/memoravox/whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+Infomaniak-AI/faster-whisper-large-v3-turbo,https://huggingface.co/Infomaniak-AI/faster-whisper-large-v3-turbo,en hi ta ml,0,0,mit
+voicetide/whisper-large-v3-turbo-gguf,https://huggingface.co/voicetide/whisper-large-v3-turbo-gguf,en hi ta ml,0,0,mit
+mlx-community/whisper-small-asr-4bit,https://huggingface.co/mlx-community/whisper-small-asr-4bit,en hi ta ml,0,0,apache-2.0
+lorneluo/whisper-small-ct2-int8,https://huggingface.co/lorneluo/whisper-small-ct2-int8,en hi ta ml,0,0,mit
+bharatgenai/Shrutam-2,https://huggingface.co/bharatgenai/Shrutam-2,hi ta ml,0,0,apache-2.0
+NoxNotreve/whisper-tiny,https://huggingface.co/NoxNotreve/whisper-tiny,en hi ta ml,0,0,apache-2.0
+xix3r/voxix-whisper-small-gguf,https://huggingface.co/xix3r/voxix-whisper-small-gguf,en hi ta ml,0,0,apache-2.0
+Thanushttk/gama,https://huggingface.co/Thanushttk/gama,en hi ta ml,1,1,apache-2.0
+mijuanlo/whisper-large-v3-turbo-ct2-int8,https://huggingface.co/mijuanlo/whisper-large-v3-turbo-ct2-int8,en hi ta ml,0,0,mit
+OpenVINO/whisper-large-v3-int4-ov,https://huggingface.co/OpenVINO/whisper-large-v3-int4-ov,en hi ta ml,0,0,apache-2.0
+SharadhNaiduTrains/sravaani-flow-model,https://huggingface.co/SharadhNaiduTrains/sravaani-flow-model,en hi ta ml,0,0,mit
+xkeyC/whisper-large-v2-gguf,https://huggingface.co/xkeyC/whisper-large-v2-gguf,en hi ta ml,0,0,apache-2.0
+rtlingo/mobiuslabsgmbh-faster-whisper-large-v3-turbo,https://huggingface.co/rtlingo/mobiuslabsgmbh-faster-whisper-large-v3-turbo,en hi ta ml,0,0,mit
+Muesli-HQ/indic-conformer-600m-multilingual-coreml-rnnt,https://huggingface.co/Muesli-HQ/indic-conformer-600m-multilingual-coreml-rnnt,hi ta ml,0,0,mit
+jkawamoto/whisper-tiny-ct2,https://huggingface.co/jkawamoto/whisper-tiny-ct2,en hi ta ml,0,0,apache-2.0
+neurlang/ipa-whisper-base,https://huggingface.co/neurlang/ipa-whisper-base,en hi ta ml,0,0,apache-2.0
+OpenVINO/whisper-tiny-int4-ov,https://huggingface.co/OpenVINO/whisper-tiny-int4-ov,en hi ta ml,0,0,apache-2.0
+mobilint/whisper-small,https://huggingface.co/mobilint/whisper-small,en hi ta ml,0,0,apache-2.0
+xix3r/voxix-whisper-base-gguf,https://huggingface.co/xix3r/voxix-whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+epapanita/whisper-large-gguf,https://huggingface.co/epapanita/whisper-large-gguf,en hi ta ml,0,0,apache-2.0
+udgamlabs/Shruti-ONNX,https://huggingface.co/udgamlabs/Shruti-ONNX,en hi ta ml,0,1,apache-2.0
+tryambientai/whisper-base-gguf,https://huggingface.co/tryambientai/whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+deepdml/whisper-large-v3-turbo,https://huggingface.co/deepdml/whisper-large-v3-turbo,en hi ta ml,0,0,apache-2.0
+memoravox/whisper-base-gguf,https://huggingface.co/memoravox/whisper-base-gguf,en hi ta ml,0,0,apache-2.0
+neurlang/ipa-whisper-small,https://huggingface.co/neurlang/ipa-whisper-small,en hi ta ml,0,0,apache-2.0
+spark-ux/indic-transcribe-flex,https://huggingface.co/spark-ux/indic-transcribe-flex,en hi ta ml,0,1,other
+mlx-community/whisper-small-asr-8bit,https://huggingface.co/mlx-community/whisper-small-asr-8bit,en hi ta ml,0,0,apache-2.0
+mlx-community/whisper-base-asr-4bit,https://huggingface.co/mlx-community/whisper-base-asr-4bit,en hi ta ml,0,0,apache-2.0
+myflow-ai/whisper-medium-gguf,https://huggingface.co/myflow-ai/whisper-medium-gguf,en hi ta ml,0,0,apache-2.0
+mlx-community/whisper-tiny-asr-4bit,https://huggingface.co/mlx-community/whisper-tiny-asr-4bit,en hi ta ml,0,0,apache-2.0
+binant/whisper-small,https://huggingface.co/binant/whisper-small,en hi ta ml,0,0,apache-2.0
+tryambientai/whisper-tiny-gguf,https://huggingface.co/tryambientai/whisper-tiny-gguf,en hi ta ml,0,0,apache-2.0
+BuilderHelm/Indic-Transcribe-Flex-CoreML,https://huggingface.co/BuilderHelm/Indic-Transcribe-Flex-CoreML,en hi ta ml,0,0,other
+killbanhar/sravaani-onnx,https://huggingface.co/killbanhar/sravaani-onnx,en hi ta ml,0,0,mit
+FluidInference/whisper-large-v3-turbo-int4-ov-npu,https://huggingface.co/FluidInference/whisper-large-v3-turbo-int4-ov-npu,en hi ta ml,0,0,apache-2.0
+gnumanth/swanada,https://huggingface.co/gnumanth/swanada,en hi ta ml,0,0,mit
+neurlang/ipa-whisper-medium,https://huggingface.co/neurlang/ipa-whisper-medium,en hi ta ml,0,0,apache-2.0
+konradjr007/indic-transcribe-flex-onnx,https://huggingface.co/konradjr007/indic-transcribe-flex-onnx,en hi ta ml,0,1,other
+lukas-jkl/faster-whisper-large-v3-turbo,https://huggingface.co/lukas-jkl/faster-whisper-large-v3-turbo,en hi ta ml,0,0,mit
+romara-labs/mms-300m-1130-forced-aligner-ONNX,https://huggingface.co/romara-labs/mms-300m-1130-forced-aligner-ONNX,en hi ta ml,0,0,cc-by-nc-4.0
+Younicorn/whisper-base-ONNX,https://huggingface.co/Younicorn/whisper-base-ONNX,en hi ta ml,0,0,apache-2.0
+JhonVanced/whisper-large-v3-japanese-4k-steps-ct2,https://huggingface.co/JhonVanced/whisper-large-v3-japanese-4k-steps-ct2,en hi ta ml,0,0,mit
+Younicorn/whisper-small-ONNX,https://huggingface.co/Younicorn/whisper-small-ONNX,en hi ta ml,0,0,apache-2.0
+aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-MLX-8bit,https://huggingface.co/aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-MLX-8bit,en hi ta ml,1,0,openmdw-1.1
+aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-MLX-5bit,https://huggingface.co/aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-MLX-5bit,en hi ta ml,1,0,openmdw-1.1
+dheeyantra/pravega-streaming-asr-v1,https://huggingface.co/dheeyantra/pravega-streaming-asr-v1,en hi ta ml,1,0,cc-by-4.0
+aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-CoreML-INT8-iOS17-Encoder-Test,https://huggingface.co/aufklarer/Nemotron-3.5-ASR-Streaming-0.6B-CoreML-INT8-iOS17-Encoder-Test,en hi ta ml,1,0,openmdw-1.1
+ARTPARK-IISc/SraVaani-1.0-live,https://huggingface.co/ARTPARK-IISc/SraVaani-1.0-live,en hi ta ml,1,1,mit
+playstonex/Nemotron-3.5-ASR-Streaming-0.6B-CoreML-INT8,https://huggingface.co/playstonex/Nemotron-3.5-ASR-Streaming-0.6B-CoreML-INT8,en hi ta ml,1,0,other
+mobilebytesensei/betterflow-sravaani-streaming-onnx,https://huggingface.co/mobilebytesensei/betterflow-sravaani-streaming-onnx,hi ta ml,1,0,mit
+PavanKumarJ-ARTPARK/SraVaani-1.0-live-dev,https://huggingface.co/PavanKumarJ-ARTPARK/SraVaani-1.0-live-dev,en hi ta ml,1,1,mit
+udgamlabs/shruti-malayalam,https://huggingface.co/udgamlabs/shruti-malayalam,en ml,0,1,apache-2.0
+spark-ux/indic-transcribe-core,https://huggingface.co/spark-ux/indic-transcribe-core,en hi ta ml,0,1,other
+jona276/whisper-small-manglish,https://huggingface.co/jona276/whisper-small-manglish,en ml,0,1,apache-2.0
+erose/wav2vec2-malayalam_english-3h,https://huggingface.co/erose/wav2vec2-malayalam_english-3h,en ml,0,1,apache-2.0
+nphearum/PsarAI-Whisper-Turbo-Asia,https://huggingface.co/nphearum/PsarAI-Whisper-Turbo-Asia,en hi ta ml,0,1,cc-by-nc-4.0
+Prahaladha/hima-asr-mlx-8bit,https://huggingface.co/Prahaladha/hima-asr-mlx-8bit,en hi ta ml,0,1,other
+Prahaladha/hima-asr-mlx,https://huggingface.co/Prahaladha/hima-asr-mlx,en hi ta ml,0,1,other
+Prahaladha/hima-asr-mlx-4bit,https://huggingface.co/Prahaladha/hima-asr-mlx-4bit,en hi ta ml,0,1,other
+neuroheart/whisper-small-manglish,https://huggingface.co/neuroheart/whisper-small-manglish,en ml,0,1,apache-2.0
+ashishkblink/vakya-asr,https://huggingface.co/ashishkblink/vakya-asr,en hi ta ml,0,1,other
+ManiKumarAdapala/indic-transcribe-core-8bit,https://huggingface.co/ManiKumarAdapala/indic-transcribe-core-8bit,en hi ta ml,0,1,other
+IAMCB/indic-transcribe-core,https://huggingface.co/IAMCB/indic-transcribe-core,en hi ta ml,0,1,other
+parismitaglobalsolutions/indicconformer-sherpa-onnx,https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx,en hi ta ml,0,1,apache-2.0
+omkar9896/indic-transcribe-openvino-int8,https://huggingface.co/omkar9896/indic-transcribe-openvino-int8,en hi ta ml,0,1,other
+rahulsharmavishwakarma/vesper-indicEAR,https://huggingface.co/rahulsharmavishwakarma/vesper-indicEAR,en hi ta ml,0,1,apache-2.0
+NiranjanYadavIN/indicconformer-sherpa-onnx,https://huggingface.co/NiranjanYadavIN/indicconformer-sherpa-onnx,en hi ta ml,0,1,apache-2.0
+Prahaladha/hima-asr-ONNX,https://huggingface.co/Prahaladha/hima-asr-ONNX,en hi ta ml,0,1,other
+ConvoZenAI/akshara,https://huggingface.co/ConvoZenAI/akshara,en hi ta ml,0,1,
+fonada/kapture-3.1,https://huggingface.co/fonada/kapture-3.1,en hi ta ml,0,1,other
+ARTPARK-IISc/gemma4-e2b-vaani-asr-s2t-t2t,https://huggingface.co/ARTPARK-IISc/gemma4-e2b-vaani-asr-s2t-t2t,en hi ta ml,0,0,gemma
+christopherthompson81/indicconformer-600m-onnx,https://huggingface.co/christopherthompson81/indicconformer-600m-onnx,hi ta ml,0,0,mit
+spashii/SraVaani-1.0-CoreML,https://huggingface.co/spashii/SraVaani-1.0-CoreML,en hi ta ml,0,0,mit
+TIESresearch/TIES-Voice-1.24B,https://huggingface.co/TIESresearch/TIES-Voice-1.24B,en hi ta ml,0,0,other
+adalat-ai/whisper-small-ml-curated-reverse-mft-1-1-1,https://huggingface.co/adalat-ai/whisper-small-ml-curated-reverse-mft-1-1-1,ml,0,0,apache-2.0
+Rosasynthesiz/naavil-pro-speech,https://huggingface.co/Rosasynthesiz/naavil-pro-speech,en hi ta ml,0,0,other
+Anshul1212/indicconformer-hi-hybrid-rnnt-large-hf,https://huggingface.co/Anshul1212/indicconformer-hi-hybrid-rnnt-large-hf,hi ta ml,0,0,apache-2.0
+hari31416/indic-transcribe-onnx-int8,https://huggingface.co/hari31416/indic-transcribe-onnx-int8,en hi ta ml,0,0,apache-2.0
+TieIncred/VaaniCall,https://huggingface.co/TieIncred/VaaniCall,en hi ta ml,0,0,apache-2.0
+Archit-01/indic-asr-multi,https://huggingface.co/Archit-01/indic-asr-multi,hi ta ml,0,0,
+Bonenk/indic-transcribe-flex-GGUF,https://huggingface.co/Bonenk/indic-transcribe-flex-GGUF,en hi ta ml,0,0,other
+joeydash/indic-all-8k,https://huggingface.co/joeydash/indic-all-8k,hi ta ml,0,0,
+hari31416/indic-transcribe-onnx-fp32,https://huggingface.co/hari31416/indic-transcribe-onnx-fp32,en hi ta ml,0,0,apache-2.0
+mobilebytesensei/betterflow-indicconformer-ctc,https://huggingface.co/mobilebytesensei/betterflow-indicconformer-ctc,ta ml,0,0,mit
+schamp007/verbatim-hindi-asr-flex-sc,https://huggingface.co/schamp007/verbatim-hindi-asr-flex-sc,en hi ta ml,0,0,other
+schamp007/verbatim-hindi-asr-core-sc,https://huggingface.co/schamp007/verbatim-hindi-asr-core-sc,en hi ta ml,0,0,other
+kazuto098/indic-transcribe-core-int4-onnx,https://huggingface.co/kazuto098/indic-transcribe-core-int4-onnx,en hi ta ml,0,0,other
+guruawe/octopus-asr-omniASR-1B-v1.1-indic,https://huggingface.co/guruawe/octopus-asr-omniASR-1B-v1.1-indic,en hi ta ml,0,0,other
+harshrathod18/indic-speech-mixed-4bit-onnx,https://huggingface.co/harshrathod18/indic-speech-mixed-4bit-onnx,en hi ta ml,0,1,other
+amn-raw/parakeet-indic-v1,https://huggingface.co/amn-raw/parakeet-indic-v1,en hi ta ml,0,0,other
+fonada/kapture-v3,https://huggingface.co/fonada/kapture-v3,en hi ta ml,0,0,other
+Gowtham-Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8,https://huggingface.co/Gowtham-Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8,hi ta ml,0,0,mit
+Rstc989/Vaanilipi,https://huggingface.co/Rstc989/Vaanilipi,hi ta ml,0,0,mit
+divyanshu2404/indic-conformer-600m-int8,https://huggingface.co/divyanshu2404/indic-conformer-600m-int8,hi ta ml,0,0,mit
+alexthe4566/indic-whisper-ggml,https://huggingface.co/alexthe4566/indic-whisper-ggml,en hi ta ml,0,0,apache-2.0
+bingokingooo/shruti-coreml,https://huggingface.co/bingokingooo/shruti-coreml,en hi ta ml,0,0,apache-2.0
+simple-voice/indic-transcribe-flex-coreml,https://huggingface.co/simple-voice/indic-transcribe-flex-coreml,en hi ta ml,0,0,other
+Thunai-edge/indic-conformer-600m-int8,https://huggingface.co/Thunai-edge/indic-conformer-600m-int8,hi ta ml,0,0,mit
+chariot-ai/chariot-1-asr-realtime,https://huggingface.co/chariot-ai/chariot-1-asr-realtime,en hi ta ml,0,1,other
+manasdutta04/indic-conformer-600m-multilingual-onnx,https://huggingface.co/manasdutta04/indic-conformer-600m-multilingual-onnx,hi ta ml,0,0,mit
+jssaluja/indicconformer-stream-72-23-sggs-ncer-train-183161-epochs-21-test-2200,https://huggingface.co/jssaluja/indicconformer-stream-72-23-sggs-ncer-train-183161-epochs-21-test-2200,,0,0,cc-by-nc-4.0
+gvs/wav2vec2-large-xlsr-malayalam,https://huggingface.co/gvs/wav2vec2-large-xlsr-malayalam,ml,0,0,apache-2.0
+vrclc/Whisper-small-Malayalam,https://huggingface.co/vrclc/Whisper-small-Malayalam,,0,0,apache-2.0
+rontroy/whisper-large-v3-malayalam-ct2,https://huggingface.co/rontroy/whisper-large-v3-malayalam-ct2,ml,0,0,apache-2.0
+vrclc/W2V2-BERT-Malayalam,https://huggingface.co/vrclc/W2V2-BERT-Malayalam,,0,0,mit
+Harveenchadha/vakyansh-wav2vec2-malayalam-mlm-8,https://huggingface.co/Harveenchadha/vakyansh-wav2vec2-malayalam-mlm-8,,0,0,
+kavyamanohar/whisper-small-malayalam,https://huggingface.co/kavyamanohar/whisper-small-malayalam,ml,0,0,apache-2.0
+mlx-community/whisper-medium-malayalam-mlx,https://huggingface.co/mlx-community/whisper-medium-malayalam-mlx,ml,0,0,apache-2.0
+BuzzASR/malayalam,https://huggingface.co/BuzzASR/malayalam,ml,0,0,mit
+Suhail1011/whisper-large-v3-turbo-malayalam,https://huggingface.co/Suhail1011/whisper-large-v3-turbo-malayalam,ml,0,0,apache-2.0
+trysem/wav2vec2-malayalam-onnx-int8,https://huggingface.co/trysem/wav2vec2-malayalam-onnx-int8,ml,0,0,
+DrishtiSharma/whisper-large-v2-malayalam,https://huggingface.co/DrishtiSharma/whisper-large-v2-malayalam,ml,0,0,apache-2.0
+sajilck/whisper-small-malayalam-v2,https://huggingface.co/sajilck/whisper-small-malayalam-v2,ml,0,0,apache-2.0
+TheAIchemist13/malayalam_beekeeping_wav2vec2-3,https://huggingface.co/TheAIchemist13/malayalam_beekeeping_wav2vec2-3,,0,0,
+BettySara/whisper-large-v3-malayalam-FT,https://huggingface.co/BettySara/whisper-large-v3-malayalam-FT,ml,0,0,apache-2.0
+Suhail1011/whisper-small-malayalam,https://huggingface.co/Suhail1011/whisper-small-malayalam,ml,0,0,apache-2.0
+mohamed-illiyas/wav2vec-malayalam-checkpoint,https://huggingface.co/mohamed-illiyas/wav2vec-malayalam-checkpoint,,0,0,apache-2.0
+kavyamanohar/XLSR-WithLM-Malayalam,https://huggingface.co/kavyamanohar/XLSR-WithLM-Malayalam,,0,0,apache-2.0
+Bajiyo/w2v-bert-2.0-malayalam_mixeddataset_two.0,https://huggingface.co/Bajiyo/w2v-bert-2.0-malayalam_mixeddataset_two.0,,0,0,mit
+serendipitylabs/dulu-malayalam-asr,https://huggingface.co/serendipitylabs/dulu-malayalam-asr,ml,0,0,apache-2.0
+kurianbenoy/whisper_malayalam_largev2,https://huggingface.co/kurianbenoy/whisper_malayalam_largev2,ml,0,0,apache-2.0
+Bajiyo/whisper-small-malayalam,https://huggingface.co/Bajiyo/whisper-small-malayalam,,0,0,apache-2.0
+mohamed-illiyas/wav2vec-malayalam,https://huggingface.co/mohamed-illiyas/wav2vec-malayalam,,0,0,apache-2.0
+vrclc/Whisper-medium-Malayalam,https://huggingface.co/vrclc/Whisper-medium-Malayalam,en ml,0,0,apache-2.0
+arjunshajitech/whisper-small-malayalam-v6,https://huggingface.co/arjunshajitech/whisper-small-malayalam-v6,ml,0,0,apache-2.0
+Bajiyo/w2v-bert-2.0-malayalam_mixeddataset_thre,https://huggingface.co/Bajiyo/w2v-bert-2.0-malayalam_mixeddataset_thre,,0,0,mit
+Gowthambalan159/gowtham-wav2vec2-malayalam-ft,https://huggingface.co/Gowthambalan159/gowtham-wav2vec2-malayalam-ft,,0,0,
+CXDuncan/whisper-small-malayalam,https://huggingface.co/CXDuncan/whisper-small-malayalam,ml,0,0,apache-2.0
+arjunshajitech/whisper-small-malayalam-v5,https://huggingface.co/arjunshajitech/whisper-small-malayalam-v5,ml,0,0,apache-2.0
+shawn-nyk/wav2vec-large-xlsr-malayalam-with-lm,https://huggingface.co/shawn-nyk/wav2vec-large-xlsr-malayalam-with-lm,ml,0,0,apache-2.0
+Bajiyo/w2v-bert-2.0-malayalam-CV16.0,https://huggingface.co/Bajiyo/w2v-bert-2.0-malayalam-CV16.0,,0,0,mit
+vrclc/W2V2-BERT-withLM-Malayalam,https://huggingface.co/vrclc/W2V2-BERT-withLM-Malayalam,ml,0,0,mit
+Abhilashvj/w2v-bert-2.0-malayalam-colab-CV16.0,https://huggingface.co/Abhilashvj/w2v-bert-2.0-malayalam-colab-CV16.0,,0,0,mit
+Bajiyo/w2v-bert-2.0-malayalam_mixeddataset-CV16.0,https://huggingface.co/Bajiyo/w2v-bert-2.0-malayalam_mixeddataset-CV16.0,,0,0,mit
+arjunshajitech/whisper-small-malayalam,https://huggingface.co/arjunshajitech/whisper-small-malayalam,ml,0,0,apache-2.0
+addy88/wav2vec2-malayalam-stt,https://huggingface.co/addy88/wav2vec2-malayalam-stt,,0,0,
+5p33ch3xpr/Whisper-fineTuning-malayalam,https://huggingface.co/5p33ch3xpr/Whisper-fineTuning-malayalam,ml,0,0,apache-2.0
+arjunshajitech/whisper-small-malayalam-v1,https://huggingface.co/arjunshajitech/whisper-small-malayalam-v1,ml,0,0,apache-2.0
+shisheer/whisper-small-malayalam,https://huggingface.co/shisheer/whisper-small-malayalam,,0,0,apache-2.0
+vrclc/W2V2-BERT-Malayalam-studio,https://huggingface.co/vrclc/W2V2-BERT-Malayalam-studio,,0,0,mit
+kurianbenoy/wav2vec2-large-xls-r-300m-malayalamv1,https://huggingface.co/kurianbenoy/wav2vec2-large-xls-r-300m-malayalamv1,,0,0,apache-2.0
+mohamed-illiyas/wav2vec-malayalam-new,https://huggingface.co/mohamed-illiyas/wav2vec-malayalam-new,,0,0,
+iammahadev/w2v-bert-2-malayalam-combo-v1,https://huggingface.co/iammahadev/w2v-bert-2-malayalam-combo-v1,,0,0,mit
+sujith013/whisper-medium-malayalam,https://huggingface.co/sujith013/whisper-medium-malayalam,ml,0,0,apache-2.0
+Bluecast/wav2vec2-Malayalam,https://huggingface.co/Bluecast/wav2vec2-Malayalam,,0,0,apache-2.0
+iammahadev/w2v-bert-2.0-malayalam-colab-CV16.0,https://huggingface.co/iammahadev/w2v-bert-2.0-malayalam-colab-CV16.0,,0,0,mit
+trysem/W2V2-BERT-withLM-Malayalam,https://huggingface.co/trysem/W2V2-BERT-withLM-Malayalam,ml,0,0,mit
+cdactvm/w2v-bert-malayalam,https://huggingface.co/cdactvm/w2v-bert-malayalam,,0,0,mit
+vishal98m/whisper-small-malayalam,https://huggingface.co/vishal98m/whisper-small-malayalam,en,0,0,mit
+andromeda01111/Malayalam_SA,https://huggingface.co/andromeda01111/Malayalam_SA,ml,0,0,apache-2.0
+leenag/check-malayalam,https://huggingface.co/leenag/check-malayalam,,0,0,apache-2.0
+arjunshajitech/whisper-small-malayalam-v2,https://huggingface.co/arjunshajitech/whisper-small-malayalam-v2,ml,0,0,apache-2.0
+cdactvm/w2v-bert-malayalam-v2,https://huggingface.co/cdactvm/w2v-bert-malayalam-v2,,0,0,mit
+trysem/wav2vec2-malayalam-fp16,https://huggingface.co/trysem/wav2vec2-malayalam-fp16,ml,0,0,
+ashwin123/whisper-malayalam-ml,https://huggingface.co/ashwin123/whisper-malayalam-ml,,0,0,
+CXDuncan/whisper-large-v3-malayalam,https://huggingface.co/CXDuncan/whisper-large-v3-malayalam,,0,0,
+arjunshajitech/whisper-small-malayalam-v4,https://huggingface.co/arjunshajitech/whisper-small-malayalam-v4,ml,0,0,apache-2.0
+Jithjacob123/whisper-small-Malayalam,https://huggingface.co/Jithjacob123/whisper-small-Malayalam,,0,0,
+thanveerdev/whisper-medium-malayalam-mlx,https://huggingface.co/thanveerdev/whisper-medium-malayalam-mlx,ml,0,0,apache-2.0
+sajilck/whisper-small-malayalam,https://huggingface.co/sajilck/whisper-small-malayalam,ml,0,0,apache-2.0
+leenag/whisper-small-malayalam,https://huggingface.co/leenag/whisper-small-malayalam,,0,0,
+Bajiyo/malayalam_imasc,https://huggingface.co/Bajiyo/malayalam_imasc,,0,0,apache-2.0
+Dream245/wav2vec2-malayalam-v2,https://huggingface.co/Dream245/wav2vec2-malayalam-v2,,0,0,
+rontroy/whisper-large-v3-malayalam,https://huggingface.co/rontroy/whisper-large-v3-malayalam,ta ml,0,0,apache-2.0
+DevOG/whisper-malayalam-medium,https://huggingface.co/DevOG/whisper-malayalam-medium,,0,0,
+alvynabranches/whisper-malayalam-peft,https://huggingface.co/alvynabranches/whisper-malayalam-peft,ml,0,0,apache-2.0
+BettySara/betty-malayalam-whisper-large-v3-qlora-r32,https://huggingface.co/BettySara/betty-malayalam-whisper-large-v3-qlora-r32,ml,0,0,apache-2.0
+arjunshajitech/whisper-small-malayalam-v3,https://huggingface.co/arjunshajitech/whisper-small-malayalam-v3,ml,0,0,apache-2.0
+sid330/wav2vec2-malayalam-smc-lm,https://huggingface.co/sid330/wav2vec2-malayalam-smc-lm,,0,0,
+Dream245/wav2vec2-malayalam-v3,https://huggingface.co/Dream245/wav2vec2-malayalam-v3,,0,0,
+amrith8948/aria-whisper-malayalam,https://huggingface.co/amrith8948/aria-whisper-malayalam,,0,0,apache-2.0
+sid330/wav2vec2-large-xlsr-53-malayalam,https://huggingface.co/sid330/wav2vec2-large-xlsr-53-malayalam,,0,0,
+Be-win/whisper-small-malayalam-to-english-bleu,https://huggingface.co/Be-win/whisper-small-malayalam-to-english-bleu,,0,0,apache-2.0
+trysem/wav2vec2-malayalam-int8,https://huggingface.co/trysem/wav2vec2-malayalam-int8,ml,0,0,
+Athulkrishna/Jithjacob123-whisper-small-Malayalam-acft,https://huggingface.co/Athulkrishna/Jithjacob123-whisper-small-Malayalam-acft,ml,0,0,apache-2.0
+Athulkrishna/BettySara-whisper-large-v3-malayalam-merged-afct,https://huggingface.co/Athulkrishna/BettySara-whisper-large-v3-malayalam-merged-afct,ml,0,0,apache-2.0
+Athulkrishna/vrclc-Whisper-medium-Malayalam-acft,https://huggingface.co/Athulkrishna/vrclc-Whisper-medium-Malayalam-acft,ml,0,0,apache-2.0
+Athulkrishna/vrclc-Whisper-medium-Malayalam-afct-v2,https://huggingface.co/Athulkrishna/vrclc-Whisper-medium-Malayalam-afct-v2,ml,0,0,apache-2.0
+jeswinjestin/sherpa-onnx-nemo-ctc-indicconformer-malayalam,https://huggingface.co/jeswinjestin/sherpa-onnx-nemo-ctc-indicconformer-malayalam,ml,0,0,cc-by-4.0
+whiletruelearn/dulu-malayalam-ctc-778h,https://huggingface.co/whiletruelearn/dulu-malayalam-ctc-778h,ml,0,0,
+junafinity/VeriSafe-Tanglish-1-STT,https://huggingface.co/junafinity/VeriSafe-Tanglish-1-STT,en ta,1,1,cc-by-nc-sa-4.0
+Badri0510/Thedal-AED-Tamil-Tanglish-English-INT4-ConvINT8-ONNX,https://huggingface.co/Badri0510/Thedal-AED-Tamil-Tanglish-English-INT4-ConvINT8-ONNX,en ta,0,0,other
+Dhanush66-rv/whisper-small-tanglish-lora,https://huggingface.co/Dhanush66-rv/whisper-small-tanglish-lora,en ta,0,1,mit
+Badri0510/whisper-base-tanglish-expanded,https://huggingface.co/Badri0510/whisper-base-tanglish-expanded,,0,0,
+obprojects/whisper-small-tanglish,https://huggingface.co/obprojects/whisper-small-tanglish,en ta,0,1,apache-2.0
+Badri0510/whisper-tanglish-ultra-8000,https://huggingface.co/Badri0510/whisper-tanglish-ultra-8000,,0,0,
+Badri0510/whisper-tanglish-v11-ultimate-polish,https://huggingface.co/Badri0510/whisper-tanglish-v11-ultimate-polish,,0,0,
+Badri0510/whisper-tanglish-100hr-production,https://huggingface.co/Badri0510/whisper-tanglish-100hr-production,,0,0,
+Badri0510/whisper-tanglish-DPO-production,https://huggingface.co/Badri0510/whisper-tanglish-DPO-production,,0,0,
+surendirakrishna/OHM-Tanglish-MedASR-1.7B-v152,https://huggingface.co/surendirakrishna/OHM-Tanglish-MedASR-1.7B-v152,en ta,0,0,mit
+Badri0510/whisper-tanglish-voice-generalized-5000,https://huggingface.co/Badri0510/whisper-tanglish-voice-generalized-5000,,0,0,
+Badri0510/whisper-tanglish-v11-final-polish,https://huggingface.co/Badri0510/whisper-tanglish-v11-final-polish,,0,0,
+sachinabhinav/finetuned_whisper_small_tanglish,https://huggingface.co/sachinabhinav/finetuned_whisper_small_tanglish,,0,0,
+Badri0510/whisper-tanglish-aggressive-experiment,https://huggingface.co/Badri0510/whisper-tanglish-aggressive-experiment,en ta,0,0,
+Badri0510/whisper-tanglish-5e5-8000-experiment,https://huggingface.co/Badri0510/whisper-tanglish-5e5-8000-experiment,,0,0,
+Badri0510/whisper-tanglish-surgical-final,https://huggingface.co/Badri0510/whisper-tanglish-surgical-final,,0,0,
+ailabpvtltd/indicconformer-nepali-english-codemix-asr,https://huggingface.co/ailabpvtltd/indicconformer-nepali-english-codemix-asr,en,0,1,cc-by-nc-4.0
+ailabpvtltd/whisper-large-v3-turbo-nepali-english-codemix-asr,https://huggingface.co/ailabpvtltd/whisper-large-v3-turbo-nepali-english-codemix-asr,en,0,1,cc-by-nc-4.0
+DOAIxILPRL-KU/nepalienglish-codemix-model-small,https://huggingface.co/DOAIxILPRL-KU/nepalienglish-codemix-model-small,en,0,1,mit
+ailabpvtltd/sravaani-nepali-english-codemix-asr,https://huggingface.co/ailabpvtltd/sravaani-nepali-english-codemix-asr,en,0,1,cc-by-nc-4.0
+fayez94/whisper-medium_codeMixed_ASR,https://huggingface.co/fayez94/whisper-medium_codeMixed_ASR,en,0,1,
+Hexenzircle/Code-Mixed_Assamese-English,https://huggingface.co/Hexenzircle/Code-Mixed_Assamese-English,,0,0,
+scarlett623/wav2vec2-large-xlsr-53-codemix-gpu0,https://huggingface.co/scarlett623/wav2vec2-large-xlsr-53-codemix-gpu0,,0,0,apache-2.0
+officialuser/sravaani-nepali-english-codemix-asr-MLX,https://huggingface.co/officialuser/sravaani-nepali-english-codemix-asr-MLX,en,0,1,
+scarlett623/wav2vec2-large-xls-r-300m-codemix-gpu1,https://huggingface.co/scarlett623/wav2vec2-large-xls-r-300m-codemix-gpu1,,0,0,apache-2.0
+adkta/nep_eng_code-mixed_translit_lm,https://huggingface.co/adkta/nep_eng_code-mixed_translit_lm,en,0,0,
+kavyamanohar/whisper-small-ml-codemixed,https://huggingface.co/kavyamanohar/whisper-small-ml-codemixed,,0,0,apache-2.0
+kkarhm/whisper-nep-eng-codemixed-peft-small,https://huggingface.co/kkarhm/whisper-nep-eng-codemixed-peft-small,,0,0,
+Muesli-HQ/indic-transcribe-flex-coreml,https://huggingface.co/Muesli-HQ/indic-transcribe-flex-coreml,,0,0,other
+Anyways03/indic-transcribe-core-fp16,https://huggingface.co/Anyways03/indic-transcribe-core-fp16,en hi ta ml,0,0,other
+Muesli-HQ/indic-transcribe-core-coreml,https://huggingface.co/Muesli-HQ/indic-transcribe-core-coreml,,0,0,other
+sookie90/indic-transcribe-flex-coreml,https://huggingface.co/sookie90/indic-transcribe-flex-coreml,,0,0,other
+Mvkd2k06/indic-transcribe-core-onnx,https://huggingface.co/Mvkd2k06/indic-transcribe-core-onnx,,0,0,other
+Mvkd2k06/indic-transcribe-flex-onnx,https://huggingface.co/Mvkd2k06/indic-transcribe-flex-onnx,,0,0,other
+ChatPanel/indic-transcribe-core-int8,https://huggingface.co/ChatPanel/indic-transcribe-core-int8,,0,1,other
+Thunai-edge/indic-transcribe-core-int8,https://huggingface.co/Thunai-edge/indic-transcribe-core-int8,,0,0,other
+ippocode/indic-asr-onnx,https://huggingface.co/ippocode/indic-asr-onnx,en hi ta ml,0,0,apache-2.0
+gamamima/whisper_finetuned_kikamba,https://huggingface.co/gamamima/whisper_finetuned_kikamba,,0,0,mit
+ai4bharat/indic-conformer-600m-multilingual,https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-hi-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-hi-onnx,hi,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ml-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ml-onnx,ml,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-te-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-te-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_te_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_te_hybrid_ctc_rnnt_large,,0,0,mit
+Singla0009/IndicConformer-GGUF,https://huggingface.co/Singla0009/IndicConformer-GGUF,hi,0,0,cc-by-4.0
+ai4bharat/indicconformer_stt_hi_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_hi_hybrid_ctc_rnnt_large,hi,0,0,mit
+ai4bharat/indicconformer_stt_ta_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_ta_hybrid_ctc_rnnt_large,ta,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-bn-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-bn-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-gu-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-gu-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_bn_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_bn_hybrid_ctc_rnnt_large,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ta-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ta-onnx,ta,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-kn-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-kn-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_kn_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_kn_hybrid_ctc_rnnt_large,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-mr-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-mr-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_ml_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_ml_hybrid_ctc_rnnt_large,ml,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-pa-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-pa-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ne-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ne-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_or_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_or_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_pa_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_pa_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_mr_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_mr_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_gu_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_gu_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_ne_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_ne_hybrid_ctc_rnnt_large,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ur-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ur-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-or-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-or-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_sa_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_sa_hybrid_ctc_rnnt_large,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-sa-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-sa-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-mni-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-mni-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-kok-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-kok-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ks-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-ks-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-sd-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-sd-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-doi-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-doi-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-brx-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-brx-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-sat-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-sat-onnx,,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-mai-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-mai-onnx,,0,0,mit
+ai4bharat/indicconformer_stt_ur_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_ur_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_as_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_as_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_sd_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_sd_hybrid_ctc_rnnt_large,,0,0,mit
+Yassharth/indicconformer-hi-ctc-edge,https://huggingface.co/Yassharth/indicconformer-hi-ctc-edge,hi,0,0,mit
+Yassharth/indicconformer-te-ctc-edge,https://huggingface.co/Yassharth/indicconformer-te-ctc-edge,,0,0,other
+ai4bharat/indicconformer_stt_mni_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_mni_hybrid_ctc_rnnt_large,,0,0,mit
+aaiiaxom/indicconformer-assamese-onnx-int8,https://huggingface.co/aaiiaxom/indicconformer-assamese-onnx-int8,,0,0,cc-by-4.0
+ai4bharat/indicconformer_stt_ks_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_ks_hybrid_ctc_rnnt_large,,0,0,mit
+d1nz/indic-conformer-600m-web,https://huggingface.co/d1nz/indic-conformer-600m-web,,0,0,mit
+ai4bharat/indicconformer_stt_sat_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_sat_hybrid_ctc_rnnt_large,,0,0,mit
+kasatgaurav/indic-conformer-600m-multilingual,https://huggingface.co/kasatgaurav/indic-conformer-600m-multilingual,,0,0,mit
+ai4bharat/indicconformer_stt_brx_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_brx_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_doi_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_doi_hybrid_ctc_rnnt_large,,0,0,mit
+ai4bharat/indicconformer_stt_kok_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_kok_hybrid_ctc_rnnt_large,,0,0,mit
+aaiiaxom/indicconformer-bodo-onnx-int8,https://huggingface.co/aaiiaxom/indicconformer-bodo-onnx-int8,,0,0,cc-by-4.0
+ai4bharat/indicconformer_stt_mai_hybrid_ctc_rnnt_large,https://huggingface.co/ai4bharat/indicconformer_stt_mai_hybrid_ctc_rnnt_large,,0,0,mit
+sahilfarib/aimscribe-indicconformer-120m-bn-clinical,https://huggingface.co/sahilfarib/aimscribe-indicconformer-120m-bn-clinical,,0,0,mit
+jssaluja/indicconformer-sggs-ncer-train-182765-epochs-21-test-2200,https://huggingface.co/jssaluja/indicconformer-sggs-ncer-train-182765-epochs-21-test-2200,,0,0,cc-by-nc-4.0
+pronoobie/indic_conformer_hi_float16_onnx_256_vocab,https://huggingface.co/pronoobie/indic_conformer_hi_float16_onnx_256_vocab,hi,0,0,mit
+atharva-again/indic-conformer-600m-quantized,https://huggingface.co/atharva-again/indic-conformer-600m-quantized,hi ta ml,0,0,mit
+sulabhkatiyar/indicconformer-120m-onnx,https://huggingface.co/sulabhkatiyar/indicconformer-120m-onnx,hi ta ml,0,0,cc-by-4.0
+trysem/indicconformer-120m-onnx,https://huggingface.co/trysem/indicconformer-120m-onnx,hi ta ml,0,0,cc-by-4.0
+karansea/indicconformer-stt-pa-ctc-shabad-preview,https://huggingface.co/karansea/indicconformer-stt-pa-ctc-shabad-preview,,0,0,mit
+Abhay-Verma031/indic-conformer-600m,https://huggingface.co/Abhay-Verma031/indic-conformer-600m,hi,0,0,apache-2.0
+hadiyarajesh/indicconformer-hi-int8-onnx,https://huggingface.co/hadiyarajesh/indicconformer-hi-int8-onnx,hi,0,0,mit
+OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-as-onnx,https://huggingface.co/OpenVoiceOS-Model-Exports/ai4bharat-indicconformer-as-onnx,,0,0,mit
+amn-raw/indic_conformer_ctc_rnnt_finetuned,https://huggingface.co/amn-raw/indic_conformer_ctc_rnnt_finetuned,,0,0,other
+amn-raw/indicconformer_stt_as_large_finetune_v2,https://huggingface.co/amn-raw/indicconformer_stt_as_large_finetune_v2,,0,0,other
+hazardscarn10/indic-conformer-600m-int8,https://huggingface.co/hazardscarn10/indic-conformer-600m-int8,,0,0,mit
+happyman11/TacRFC-indicconformer,https://huggingface.co/happyman11/TacRFC-indicconformer,en hi,0,1,apache-2.0
+ps-dev-090202323123/indicconformer-pa-sherpa-onnx,https://huggingface.co/ps-dev-090202323123/indicconformer-pa-sherpa-onnx,,0,0,mit
+csndhanasekar/sherpa-onnx-indicconformer-ta-int8,https://huggingface.co/csndhanasekar/sherpa-onnx-indicconformer-ta-int8,ta,0,0,mit
+csndhanasekar/sherpa-onnx-indicconformer-ml-int8,https://huggingface.co/csndhanasekar/sherpa-onnx-indicconformer-ml-int8,ml,0,0,mit
+csndhanasekar/sherpa-onnx-indicconformer-te-int8,https://huggingface.co/csndhanasekar/sherpa-onnx-indicconformer-te-int8,,0,0,mit
+ngiftsun/indicconformer-hi-int8-sherpa,https://huggingface.co/ngiftsun/indicconformer-hi-int8-sherpa,hi,0,0,cc-by-4.0
+Dineshoct/voctalk-indic-conformer,https://huggingface.co/Dineshoct/voctalk-indic-conformer,hi,0,0,mit
+akm9191/sherpa-onnx-indicconformer-ml-int8,https://huggingface.co/akm9191/sherpa-onnx-indicconformer-ml-int8,ml,0,0,mit
+gurbani-captioning/indicconformer-stt-pa-ctc-gurbani-v2,https://huggingface.co/gurbani-captioning/indicconformer-stt-pa-ctc-gurbani-v2,,0,0,mit
+Manveer04/indicconformer-pa-v3-kirtan-int8,https://huggingface.co/Manveer04/indicconformer-pa-v3-kirtan-int8,,0,0,apache-2.0
+Maximilian228/Geode-STT-indicconformer,https://huggingface.co/Maximilian228/Geode-STT-indicconformer,hi ta,0,0,mit
+daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8,https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8,hi,0,0,mit
+Rohit252003/indicconformer-hi-ctc-onnx,https://huggingface.co/Rohit252003/indicconformer-hi-ctc-onnx,hi,0,0,mit
+udyogmandir/indicconformer-sherpa-onnx,https://huggingface.co/udyogmandir/indicconformer-sherpa-onnx,hi,0,0,mit
+Venky0411/whisper-small-ta-saaras,https://huggingface.co/Venky0411/whisper-small-ta-saaras,ta,0,0,apache-2.0
+Venky0411/whisper-small-ta-saaras-v2,https://huggingface.co/Venky0411/whisper-small-ta-saaras-v2,ta,0,0,apache-2.0

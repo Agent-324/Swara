@@ -6,6 +6,13 @@ from live_asr import prefer_english
 
 
 class ReviewTests(unittest.TestCase):
+    def test_english_review_cannot_erase_mixed_sentences(self):
+        review = dict(text="The meeting is tomorrow.", probability=.99)
+        for caption in ("meeting നാളെ നടക്കും", "meeting நாளை நடக்கும்", "meeting कल है"):
+            with self.subTest(caption=caption):
+                self.assertFalse(prefer_english(caption, review, None))
+                self.assertTrue(prefer_english(caption, review, None, automatic=False))
+
     def test_plural_agreement_needs_an_exact_anchor(self):
         review = dict(text="Current hobby is only sleeping.", probability=.92)
         self.assertTrue(prefer_english("current hobbies होली sleepy", review, None))

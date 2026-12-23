@@ -12,10 +12,14 @@ import numpy as np
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.server import serve
 
-from gama_stream import Gama, PROMPTS, Stream, recent_script
+from gama_stream import Gama, PROMPTS, SCRIPTS, Stream, recent_script
 from indic_asr import IndicRecognizer
 from speech_gate import Gate, load_detector
 from call_memory import CallMemory
+from automatic_review import PauseReview, ReviewPool, combine
+import shruti_review
+from code_mix import english_forms, opening_name, repair_script, written_languages
+from sravaani_live import DraftEngine, OpeningDraft
 
 
 def english_check(audio):
@@ -40,7 +44,15 @@ def english_anchor(word):
     return word
 
 
-def prefer_english(text, review, hint):
+def english_eligible(text):
+    """Skip the English verifier when its answer would always be rejected."""
+    if not re.search("[a-zA-Z]", text):
+        return len(text.split()) <= 2
+    return all(len({word for word in text.split() if len(re.findall(script, word)) >= 2}) < 2
+               for script in SCRIPTS.values())
+
+
+def prefer_english(text, review, hint, *, automatic=True):
     candidate = review.get("text", "")
     if not candidate or not text or hint or review.get("probability", 0) < 0.85:
         return False
@@ -54,6 +66,8 @@ def prefer_english(text, review, hint):
         return False
     if not latin:
         return len(text.split()) <= 2 and len(set(proposed)) == 1
+    if automatic and not english_eligible(text):
+        return False
     anchors = {english_anchor(w) for w in latin}
     shared = anchors & {english_anchor(w) for w in proposed}
     return bool(set(latin) & set(proposed)) and len(shared) >= len(anchors) * 0.5
@@ -85,24 +99,48 @@ def run():
         stream.word_vectors()
 
     inference.submit(warmup).result()
+    pairs = ReviewPool(shruti_review.recognize, shruti_review.available())
+    def warm_pairs():
+        for lang in sorted(pairs.installed):
+            shruti_review.recognize(np.full(8000, .002, dtype=np.float32),lang)
+    if pairs.installed:
+        pairs.executor.submit(warm_pairs)
+    drafts = None
+    if gpu and "--hybrid" in sys.argv:
+        try:
+            drafts = inference.submit(DraftEngine).result()
+            print("SraVaani early drafts ready", flush=True)
+        except Exception as exc:
+            print("Continuing with Gama only:", exc, flush=True)
+            torch.cuda.empty_cache()
 
     def handle(socket):
-        filtered = socket.request.path.startswith("/filtered/")
+        route = socket.request.path
+        smart = route.startswith("/smart/")
+        if smart:
+            route = route.removeprefix("/smart")
+        hybrid = route.startswith("/hybrid/")
+        if hybrid:
+            route = route.removeprefix("/hybrid")
+        filtered = route.startswith("/filtered/")
         if filtered and detector is None:
             socket.close(1011, "Speech detector unavailable")
             return
         gate = Gate(detector) if filtered else None
         memory = CallMemory()
-        lang = socket.request.path.removeprefix("/filtered/" if filtered else "/listen/")
+        lang = route.removeprefix("/filtered/" if filtered else "/listen/")
         if lang not in PROMPTS:
             socket.close(1008, "Unknown language")
             return
+        smart = smart and lang in ("auto", "ta", "ml") and bool(pairs.installed)
+        specialist = PauseReview(pairs, lang) if smart else None
         stream = inference.submit(Stream, model, lang, chunk=chunk).result()
+        preview = OpeningDraft(drafts, lang) if hybrid else None
         frames = 0
         sequence = 0
         phrase = 0
         previous = ""
-        opening, check = [], None
+        opening, early, check, recheck = [], None, None, None
         audio, review = [], None
         previous_end = 0
         try:
@@ -151,67 +189,139 @@ def run():
                             review = reviews.submit(english_check, np.concatenate(audio))
                     if frames == 1 and start - previous_end > 4:
                         stream.previous_script = None
-                    if lang == "auto" and frames <= 28:
+                    if lang == "auto" and frames <= 52:
                         opening.append(samples)
+                        if frames == 10 and not final and (not previous or re.match(SCRIPTS["hi"], previous)):
+                            early = checks.submit(indic.opening_hint, np.concatenate(opening))
                         if frames == 28 and not final:
                             check = checks.submit(indic.opening_hint, np.concatenate(opening))
+                        # Re-evaluate ambiguous openings on the first silent packet.
+                        # The CPU decoder runs inside the existing endpoint window.
+                        if not quiet and recheck:
+                            recheck.cancel()
+                            recheck = None
+                        if (quiet and not final and not recheck and frames >= 14
+                                and re.search(SCRIPTS["hi"], previous)
+                                and re.search("[A-Za-z஀-௿ഀ-ൿ]", previous)):
+                            recheck = checks.submit(indic.opening_hint, np.concatenate(opening[:-1]))
                     # Never delay a caption for a late or failed CPU check.
-                    if final and check and check.done() and not check.exception():
-                        stream.opening_hint = check.result()
+                    hint = check.result() if check and check.done() and not check.exception() else None
+                    if specialist:
+                        specialist.feed(samples,quiet,final,previous,hint)
+                    if final:
+                        stream.opening_hint = hint
                     text = inference.submit(stream.live_frame, samples, final).result()
+                    original = text
+                    if final and lang == "auto" and text:
+                        if recheck and recheck.done() and not recheck.exception() and frames <= 55:
+                            text = repair_script(text, recheck.result())
+                            hint = recheck.result() or hint
+                        if stream.opening_hint and frames <= 80:
+                            text = opening_name(text, stream.opening_hint)
+                    elif text and not final and lang == "auto" and frames <= 80:
+                        if not hint and early and early.done() and not early.exception():
+                            hint = early.result()
+                        text = opening_name(text, hint, draft=True)
+                    source = "gama"
+                    if preview is not None:
+                        text, source = inference.submit(preview.choose, text, samples, frames, final).result()
+                        if preview.engine is None:
+                            preview = None
                     verified = False
-                    if final and review and frames <= 100 and not stream.opening_hint and text:
+                    if (final and review and frames <= 100 and not stream.opening_hint
+                            and text and text == original and (not smart or english_eligible(text))):
                         # The faster batched tail can finish before the parallel review.
                         # Wait only on this socket, never on the shared GPU worker.
                         try:
-                            result = review.result(timeout=max(0, 0.145 - (perf_counter() - start)))
+                            budget = 0 if smart else max(0, 0.145 - (perf_counter() - start))
+                            result = review.result(timeout=budget)
                         except TimeoutError:
                             result = {}
-                        if prefer_english(text, result, stream.opening_hint):
+                        if prefer_english(text, result, stream.opening_hint, automatic=lang == "auto"):
                             text = result["text"]
                             stream.detected = "en"
                             verified = True
+                    base = None
+                    pair = None
+                    ready = False
+                    fused = False
+                    vectors_job = None
+                    if final and specialist:
+                        pair = specialist.code
+                        alternate = specialist.result()
+                        ready = bool(alternate)
+                        if alternate and text and not verified and not memory.learned:
+                            # Overlap the text alignment with the existing GPU word lookup.
+                            if lang == "auto":
+                                vectors_job = inference.submit(stream.word_vectors)
+                            primary, secondary = english_forms(text), english_forms(alternate)
+                            merged = combine(primary, secondary, pair)
+                            if merged != primary:
+                                base, text = text, merged
+                                fused = merged != secondary
+                                stream.detected = pair
                     editable, adapted = [], []
                     if final and text and lang == "auto":
-                        raw, vectors = inference.submit(stream.word_vectors).result()
+                        raw, vectors = (vectors_job or inference.submit(stream.word_vectors)).result()
                         if verified and result["probability"] >= 0.95:
                             memory.observe(phrase, raw, vectors, text)
                         text, editable, adapted = memory.apply(phrase, text, raw, vectors)
-                    elif not final and text and memory.examples:
+                    elif not final and text and source == "gama" and memory.examples:
                         matches = memory.draft_matches(text.split())
                         if matches:
                             raw, vectors = inference.submit(stream.word_vectors).result()
                             if raw == text.split():
                                 text, adapted = memory.revise_draft(raw, vectors, matches)
                     if final or text != previous:
+                        display = text
+                        if final and not base and not verified and not adapted and lang in ("auto", "ta", "ml"):
+                            display = english_forms(text)
+                        languages = written_languages(display)
+                        acoustic = hint[0] if hint and hint[0] in languages else None
                         socket.send(json.dumps(dict(
-                            editable=editable, adapted=adapted,
+                            editable=editable, adapted=adapted, source=source,
                             phrase=phrase, frame=index, verified=verified, onset=gate.onset if gate else None,
-                            last=gate.last if gate else None, text=text, final=final, language=stream.detected,
+                            last=gate.last if gate else None, text=display, final=final,
+                            languages=languages, language=acoustic or stream.detected, acoustic=acoustic,
+                            original=english_forms(base) if base else (original if final and display != original and not verified and not adapted else None),
+                            reviewPair=pair, reviewReady=ready, reviewed=base is not None, fused=fused,
                             ms=round((perf_counter() - start) * 1000),
                         )))
                     previous = text
                     if final:
+                        if specialist:
+                            specialist.cancel()
+                            specialist = PauseReview(pairs, lang)
                         if review:
                             review.cancel()
                         audio, review = [], None
+                        if early:
+                            early.cancel()
                         if check:
                             check.cancel()
-                        opening, check = [], None
+                        if recheck:
+                            recheck.cancel()
+                        opening, early, check, recheck = [], None, None, None
                         frames = 0
                         phrase += 1
                         stream = inference.submit(Stream, model, lang, chunk=chunk).result()
+                        preview = OpeningDraft(drafts, lang) if hybrid else None
                         previous_end = perf_counter()
                         stream.previous_script = recent_script(text)
                         previous = ""
         except ConnectionClosed:
             return
+        finally:
+            if specialist:
+                specialist.cancel()
 
     def health(connection, request):
         if request.path == "/ready":
             response = connection.respond(200, "gama-ready")
             response.headers["X-ASR-Device"] = model.device
             response.headers["X-ASR-Filter"] = "1" if detector else "0"
+            response.headers["X-ASR-Drafts"] = "1" if drafts and drafts.enabled else "0"
+            response.headers["X-ASR-Pairs"] = ",".join(sorted(pairs.installed))
             return response
 
     with serve(handle, "127.0.0.1", 8766, max_size=5121, compression=None, process_request=health,

@@ -19,6 +19,11 @@ button:disabled{opacity:.5}
 #lines,#draft{font-size:1.25rem;line-height:1.65;overflow-wrap:anywhere}
 #progress{font-size:.88rem;color:#425764}
 #draft{min-height:2em}
+#liveOptions{background:#eff7f5;border-radius:10px;padding:.4rem .9rem;margin-bottom:.7rem}
+#liveOptions label{margin:.35rem 0}
+#levelText,#detected,#liveOptions small{font-size:.86rem;color:#425764}
+#inputLevel{width:min(12rem,42%);margin-right:.6rem}
+#lines details{font-size:.85rem;margin:0;padding:.5rem;border-radius:6px}
 .word{font:inherit;border:0;background:none;color:inherit;padding:0;margin:0;text-decoration:underline dotted #91aaa7;text-underline-offset:.22em}
 .word:hover,.word:focus,.adapted{background:#d8f3e9;color:#104f47}
 #learning{font-size:.9rem;color:#425764}
@@ -37,6 +42,7 @@ label,output,audio{display:block;margin:.75rem 0}
 <summary>Set up a two-way call</summary>
 <p>Open this page in two browser windows and use headphones. The caller creates an invitation and shares it with the receiver. The receiver pastes it, creates a reply and sends it back. The caller pastes the reply and connects.</p>
 <label>Received invitation or reply<textarea id="incoming"></textarea></label>
+<label><input type="checkbox" id="softCall"> Preserve quiet speech on my outgoing microphone (may send more room noise)</label>
 <button id="invite">Create invitation</button><button id="answer">Create reply</button><button id="connect" disabled>Connect with reply</button>
 <label>Your message to copy<textarea id="outgoing" readonly></textarea></label>
 <output id="status" role="status">Ready</output>
@@ -67,7 +73,27 @@ label,output,audio{display:block;margin:.75rem 0}
   </label>
   </div>
   <p id="cloudNote" hidden>Gemini sends completed speech phrases to Google. API charges may apply.</p>
+  <div id="liveOptions" hidden>
+    <label><input type="checkbox" id="enhance" checked> Boost soft speech and reduce steady noise</label>
+    <label><input type="checkbox" id="mixed" checked> Keep mixed scripts and recover dropped sentences</label>
+    <small>Uses repeated drafts and common English spellings. Expand a changed caption to check the original.</small>
+    <label id="previewRow" hidden><input type="checkbox" id="preview"> Show early Gama drafts while Gemini catches up</label>
+    <div><meter id="inputLevel" min="-90" max="0" value="-90" aria-label="Input volume in dBFS"></meter><span id="levelText">Waiting for audio</span></div>
+  </div>
   <label id="filterRow" hidden><input type="checkbox" id="filter"> Detect quiet speech and filter steady background noise locally</label>
+  <label id="draftRow" hidden><input type="checkbox" id="drafts"> Show early SraVaani drafts
+    <small>Experimental · Gama takes over as soon as it has text. The first words may change.</small>
+  </label>
+  <label id="reviewRow" hidden>Shruti review for Gama
+    <select id="review">
+      <option value="auto" disabled>Automatic · Tamil or Malayalam + English</option>
+      <option value="">Off</option>
+      <option value="ta">Shruti · Tamil + English</option>
+      <option value="ml">Shruti · Malayalam + English</option>
+      <option value="hi">Shruti · Hindi + English</option>
+    </select>
+    <small id="reviewHelp">Automatic checks each phrase during a pause. A fixed pair shows a separate second opinion.</small>
+  </label>
   <button id="listen" disabled>Start captions</button>
   <button id="testMic">Test my microphone</button>
   <label>Replay a recording
@@ -97,7 +123,8 @@ label,output,audio{display:block;margin:.75rem 0}
 </section>
 <script>
 const el = id => document.getElementById(id);
-let engineChosen = false, filterAvailable = false, gamaAvailable = false;
+let engineChosen = false, filterAvailable = false, gamaAvailable = false, reviewAvailable = false;
+let draftsAvailable = false;
 let languageChosen = false;
 el('language').addEventListener('change', () => { languageChosen = true; });
 for (const id of ['language','engine']) {
@@ -110,6 +137,20 @@ async function checkEngine() {
     if (!response.ok) return;
     const engines = await response.json();
     gamaAvailable = engines.gama;
+    draftsAvailable = !!engines.drafts && gamaAvailable;
+    el('draftRow').hidden = !draftsAvailable || el('engine').value !== 'gama';
+    const installed = engines.shruti || [];
+    reviewAvailable = installed.length > 0 || engines.autoReview;
+    for (const item of el('review').options) {
+      item.disabled = item.value === 'auto' ? !engines.autoReview :
+        !!item.value && !installed.includes(item.value);
+    }
+    if (!engines.loading && !el('review').disabled && !el('review').dataset.chosen) {
+      el('review').value = engines.autoReview ? 'auto' : '';
+    }
+    if (!engines.autoReview && el('review').value === 'auto') el('review').value = '';
+    updateReviewHelp();
+    el('reviewRow').hidden = el('engine').value !== 'gama' || !reviewAvailable;
     const cloud = el('engine').querySelector('[value="gemini"]');
     cloud.disabled = !engines.gemini;
     const streaming = el('engine').querySelector('[value="gemini-live"]');
@@ -119,6 +160,7 @@ async function checkEngine() {
     cloud.textContent = engines.gemini ? 'Gemini Transcribe 1 · cloud' : 'Gemini Transcribe 1 · API key required';
     option.disabled = !engines.gama;
     filterAvailable = engines.filtered;
+    el('previewRow').hidden = !gamaAvailable || !filterAvailable;
     el('filterRow').hidden = !filterAvailable || el('engine').value !== 'gama';
     if (engines.loading) {
       option.textContent = 'Gama · starting…';
@@ -135,13 +177,20 @@ async function checkEngine() {
     option.disabled = true;
   }
 }
+function updateReviewHelp() {
+  const mode = el('review').value;
+  el('reviewHelp').textContent = mode === 'auto'
+      ? 'Chooses Tamil or Malayalam with English per phrase. Combines matching parts of both captions if Shruti is ready during the pause. Other languages stay with Gama.'
+    : mode ? 'Shows a separate local second opinion after each phrase.' : 'Only Gama and its standard checks are used.';
+}
+el('review').onchange = () => { el('review').dataset.chosen = 'yes'; updateReviewHelp(); };
 if (location.protocol !== 'file:') {
   checkEngine();
   el('engine').addEventListener('focus', checkEngine);
 }
 el('main').append(el('captions'));
-let peer, mic;
-let context, testStream, socket, recording, drainLive, drainTimer;
+let peer, mic, callControl;
+let context, testStream, socket, recording, drainLive, drainTimer, previewSocket;
 let endingCall = false;
 let firstOnset;
 function measure(session, item, text, final) {
@@ -183,6 +232,7 @@ el('engine').onchange = () => {
     ? 'Live audio streams to Google while captions are active. API charges may apply.'
     : 'Gemini sends completed speech phrases to Google. API charges may apply.';
   el('cloudNote').hidden = !cloud;
+  el('liveOptions').hidden = !streaming;
   el('detected').hidden = true;
   const india = el('language').querySelector('[value="india"]');
   india.hidden = india.disabled = !streaming;
@@ -191,6 +241,8 @@ el('engine').onchange = () => {
     languageChosen = false;
   }
   el('filterRow').hidden = !live || !filterAvailable;
+  el('draftRow').hidden = !live || !draftsAvailable;
+  el('reviewRow').hidden = !live || !reviewAvailable;
   for (const option of el('language').options) {
     if (option.value.endsWith('-native')) option.disabled = live || cloud;
   }
@@ -214,6 +266,12 @@ function stopCaptions() {
   socket?.close();
   socket = null;
   el('filter').disabled = el('engine').disabled = el('language').disabled = false;
+  previewSocket?.close();
+  previewSocket = null;
+  el('preview').disabled = el('enhance').disabled = el('mixed').disabled = false;
+  el('review').disabled = el('drafts').disabled = false;
+  el('inputLevel').value = -90;
+  el('levelText').textContent = 'Waiting for audio';
   testStream?.getTracks().forEach(track => track.stop());
   testStream = null;
   el('testMic').textContent = 'Test my microphone';
@@ -246,7 +304,8 @@ el('forget').onclick = () => {
 };
 function showFinal(text, result) {
   if (!text) return;
-  document.dispatchEvent(new CustomEvent('speech-final', {detail:{text}}));
+  const detail = result?.original ? {text, original:result.original, recovered:true} : {text};
+  document.dispatchEvent(new CustomEvent('speech-final', {detail}));
   if (endingCall) return;
   const line = document.createElement('p');
   if (!result?.editable?.length) line.textContent = text;
@@ -269,22 +328,90 @@ function showFinal(text, result) {
       line.append(button);
     });
   }
+  if (result?.original) {
+    const note = document.createElement('details');
+    const label = document.createElement('summary');
+    label.textContent = result.fused ? 'Combined caption · see Gama original' :
+      result.reviewed ? 'Shruti review · see Gama caption' : 'Mixed-language adjustment · see original';
+    note.append(label, result.original);
+    line.append(note);
+  }
   el('lines').append(line);
-  if (el('lines').childElementCount > 6) el('lines').firstChild.remove();
+  if (!recording && el('lines').childElementCount > 6) el('lines').firstChild.remove();
+  return line;
+}
+
+let reviewQueue = Promise.resolve(), pendingReviews = 0;
+function secondOpinion(line, samples, language, original) {
+  const note = document.createElement('small');
+  note.style.cssText = 'display:block;color:#425764;font-size:.88rem';
+  line.append(note);
+  if (pendingReviews >= 3) {
+    note.textContent = 'Local review busy. Gama caption retained.';
+    return;
+  }
+  note.textContent = 'Checking locally with Shruti…';
+  pendingReviews++;
+  reviewQueue = reviewQueue.then(() => {
+    if (note.isConnected) return requestReview(note, samples, language, original);
+  }).finally(() => pendingReviews--);
+}
+
+async function requestReview(note, samples, language, original) {
+  try {
+    const response = await fetch('/local-review/' + language, {
+      method:'POST', body:new Blob(samples, {type:'application/octet-stream'}),
+      signal:AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw Error('Review unavailable');
+    const result = await response.json();
+    const normalize = t => t.normalize().toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+    if (!result.text || normalize(result.text) === normalize(original)) note.remove();
+    else note.textContent = 'Shruti · ' + result.text;
+  } catch {
+    note.textContent = 'Local review skipped. Gama caption retained.';
+  }
 }
 
 function showLanguages(result) {
-  const codes = [result.language].flat().filter(Boolean);
+  const local = Array.isArray(result.languages);
+  const codes = local ? result.languages : [result.language].flat().filter(Boolean);
   const scripts = [[/\p{Script=Tamil}/u,'Tamil'], [/\p{Script=Latin}/u,'Latin'],
     [/\p{Script=Malayalam}/u,'Malayalam'], [/\p{Script=Devanagari}/u,'Devanagari']]
     .filter(([pattern]) => pattern.test(result.text)).map(([,name]) => name);
   const labels = [];
   const names = {ta:'Tamil', en:'English', ml:'Malayalam', hi:'Hindi'};
-  if (codes.length) labels.push('Gemini detected ' +
-    codes.map(code => names[String(code).split('-')[0]] || code).join(', '));
-  if (scripts.length) labels.push('Script · ' + scripts.join(' + '));
+  if (local && result.acoustic) labels.push('Audio hint · ' + names[result.acoustic]);
+  if (codes.length) labels.push((local ? 'Estimated from script · ' : 'Gemini detected ') +
+    codes.map(code => names[String(code).split('-')[0]] || code).join(' + '));
+  if (!local && scripts.length) labels.push('Script · ' + scripts.join(' + '));
   el('detected').textContent = labels.join('   |   ');
   el('detected').hidden = !labels.length;
+}
+
+// Local previews never block Gemini and never dispatch a speech-final event.
+function startPreview(session, onText) {
+  if (!el('preview').checked || !gamaAvailable || !filterAvailable) return;
+  const language = el('language').value;
+  const ws = previewSocket = new WebSocket('ws://127.0.0.1:8766/filtered/' +
+    (language === 'india' ? 'auto' : language));
+  let packet = new Uint8Array(5121), offset = 1, frame = 0;
+  ws.onmessage = ({data}) => {
+    if (context !== session || ws !== previewSocket) return;
+    const item = JSON.parse(data);
+    if (item.text && frame - item.frame < 6) onText(item);
+  };
+  return samples => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > 32000) return ws.close();
+    packet.set(new Uint8Array(samples.buffer), offset);
+    offset += samples.byteLength;
+    if (offset === packet.length) {
+      ws.send(packet);
+      frame++;
+      offset = 1;
+    }
+  };
 }
 
 async function startGeminiLive(session) {
@@ -292,51 +419,80 @@ async function startGeminiLive(session) {
   if (context !== session) return;
   const connection = socket = new WebSocket('ws://127.0.0.1:8767/live/' + el('language').value);
   el('progress').textContent = 'Connecting to Gemini Transcribe Live 1…';
-  let onset = null, lastVoice = null, closing = false;
+  let onset = null, lastVoice = null, closing = false, meterTime = -1;
+  let ready = false, cloudDraft = false, lastFinal = -1;
+  const pending = [];
+  const preview = startPreview(session, item => {
+    if (closing || endingCall || cloudDraft || onset === null || onset <= lastFinal) return;
+    el('draft').textContent = item.text;
+    el('progress').textContent = 'Early draft · Gama';
+    measure(session, {onset,lastVoice}, item.text, false);
+  });
+  const capture = new AudioWorkletNode(session, 'live-capture', {
+    processorOptions:{filtered:true, geminiLive:true, enhance:el('enhance').checked}
+  });
+  capture.port.onmessage = ({data}) => {
+    if (context !== session || connection.readyState > WebSocket.OPEN) return;
+    if (data.drained) return ready ? connection.send('drain') : pending.push('drain');
+    // Startup is separate from steady-state backpressure. A cold handshake
+    // can take several seconds even when subsequent audio streams normally.
+    if (!ready && pending.length >= 500) {
+      stopCaptions();
+      el('progress').textContent = 'Gemini setup exceeded 8 seconds. Retry or select offline Gama.';
+      return;
+    }
+    if (ready && connection.bufferedAmount > 16000) {
+      stopCaptions();
+      el('progress').textContent = 'Streaming fell behind. Check the network or use Gama.';
+      return;
+    }
+    const pcm = new Int16Array(data.samples.length);
+    for (let i = 0; i < pcm.length; i++) {
+      const x = Math.max(-1, Math.min(1, data.samples[i]));
+      pcm[i] = Math.round(x * 32767);
+    }
+    // Timing never gates audio. Send every packet, including pauses.
+    if (ready) connection.send(pcm);
+    else pending.push(pcm);
+    preview?.(data.samples);
+    if (data.level.active) {
+      onset ??= data.onset;
+      lastVoice = data.lastVoice;
+    }
+    if (data.onset - meterTime >= 0.1) {
+      meterTime = data.onset;
+      const db = Math.round(20*Math.log10(Math.max(0.00003,data.level.rms)));
+      const gain = Math.round(20*Math.log10(Math.max(0.001,data.level.gain)));
+      el('inputLevel').value = db;
+      el('levelText').textContent = db + ' dBFS · ' + (gain>0?'+':'') + gain + ' dB gain';
+    }
+  };
+  drainLive = () => {
+    if (closing || context !== session) return;
+    closing = true;
+    previewSocket?.close();
+    capture.port.postMessage('drain');
+    testStream?.getTracks().forEach(track => track.stop());
+    recording?.stop();
+    el('progress').textContent = 'Finishing Gemini transcript…';
+    drainTimer = setTimeout(() => {
+      if (context !== session) return;
+      stopCaptions();
+      el('progress').textContent = 'Timed out waiting for Gemini.';
+    }, 6000);
+  };
+  // Capture speech while the cloud handshake runs. Replays wait for ready
+  // so the file benchmark always starts on an established connection.
+  if (!recording) attachInput(session, capture);
   connection.onmessage = ({data}) => {
     if (context !== session) return;
     const result = JSON.parse(data);
     if (result.ready) {
-      const capture = new AudioWorkletNode(session, 'live-capture', {
-        processorOptions:{filtered:true, shortFrames:true}
-      });
-      capture.port.onmessage = ({data}) => {
-        if (context !== session || connection.readyState !== WebSocket.OPEN) return;
-        if (data.drained) return connection.send('drain');
-        if (connection.bufferedAmount > 64000) {
-          stopCaptions();
-          el('progress').textContent = 'Streaming fell behind. Check the network or use Gama.';
-          return;
-        }
-        const pcm = new Int16Array(data.samples.length);
-        let energy = 0;
-        for (let i = 0; i < pcm.length; i++) {
-          const x = Math.max(-1, Math.min(1, data.samples[i]));
-          energy += x * x;
-          pcm[i] = Math.round(x * 32767);
-        }
-        // Volume is used only for timing. Google receives the complete stream.
-        if (energy / pcm.length > 0.004 ** 2) {
-          onset ??= data.onset;
-          lastVoice = data.lastVoice;
-        }
-        connection.send(pcm);
-      };
-      drainLive = () => {
-        if (closing || context !== session) return;
-        closing = true;
-        capture.port.postMessage('drain');
-        testStream?.getTracks().forEach(track => track.stop());
-        recording?.stop();
-        el('progress').textContent = 'Finishing Gemini transcript…';
-        drainTimer = setTimeout(() => {
-          if (context !== session) return;
-          stopCaptions();
-          el('progress').textContent = 'Timed out waiting for Gemini.';
-        }, 6000);
-      };
-      attachInput(session, capture);
-      el('progress').textContent = 'Listening · Gemini Transcribe Live 1';
+      ready = true;
+      for (const packet of pending) connection.send(packet);
+      pending.length = 0;
+      if (recording && !closing) attachInput(session, capture);
+      if (!closing) el('progress').textContent = 'Listening · Gemini Transcribe Live 1';
       return;
     }
     if (result.drained) {
@@ -345,11 +501,21 @@ async function startGeminiLive(session) {
       el('progress').textContent = 'Captions stopped';
       return;
     }
+    cloudDraft = !result.final;
+    if (result.recovered && el('mixed').checked) {
+      result.original = result.text;
+      result.text = result.recovered;
+    }
     if (!endingCall) showLanguages(result);
     if (onset !== null) measure(session, {onset, lastVoice}, result.text, result.final);
-    el('draft').textContent = result.final || endingCall ? '' : result.text;
+    const draft = result.final || endingCall ? '' : result.text;
+    if (draft !== el('draft').textContent) el('draft').textContent = draft;
     if (result.final) {
-      showFinal(result.text);
+      // A new utterance can begin before the prior final arrives.
+      // Don't present a simultaneous audio packet as a 0 ms endpoint.
+      if (lastVoice === null || session.currentTime - lastVoice < 0.08) el('finalText').textContent = '—';
+      lastFinal = session.currentTime;
+      showFinal(result.text, result);
       onset = lastVoice = null;
     }
     if (!closing) el('progress').textContent =
@@ -366,8 +532,15 @@ async function startLive(session, cloud = false) {
   await session.audioWorklet.addModule('/live-capture.js');
   if (context !== session) return;
   const filtered = !cloud && filterAvailable && el('filter').checked;
+  const mode = !cloud && reviewAvailable && el('review').value;
+  const automatic = mode === 'auto';
+  const reviewer = !automatic && mode;
+  const localAudio = new Map();
+  let reviewStart = 1;
   const language = el('language').value;
-  const route = filtered ? '/filtered/' : '/listen/';
+  const hybrid = !cloud && draftsAvailable && el('drafts').checked;
+  const route = (automatic ? '/smart' : '') + (hybrid ? '/hybrid' : '') +
+    (filtered ? '/filtered/' : '/listen/');
   const connection = socket = new WebSocket('ws://127.0.0.1:8766' + route + language);
   const times = new Map();
   const cloudRequests = new Map();
@@ -398,7 +571,7 @@ async function startLive(session, cloud = false) {
       }, cloud ? 15000 : 5000);
     };
     attachInput(session, capture);
-    el('progress').textContent = 'Listening · Gama';
+    el('progress').textContent = hybrid ? 'Listening · SraVaani + Gama' : 'Listening · Gama';
     capture.port.onmessage = ({data}) => {
       if (context !== session || connection.readyState !== WebSocket.OPEN) return;
       if (data.drained) return connection.send('drain');
@@ -407,6 +580,10 @@ async function startLive(session, cloud = false) {
       packet.set(new Uint8Array(data.samples.buffer), 1);
       times.set(++frame, {lastVoice:data.lastVoice, onset:data.onset});
       times.delete(frame - 400);
+      if (reviewer) {
+        localAudio.set(frame, data.samples);
+        localAudio.delete(frame - 400);
+      }
       connection.send(packet);
       if (cloud) {
         phraseAudio.push(data.samples);
@@ -487,15 +664,31 @@ async function startLive(session, cloud = false) {
       });
       return;
     }
+    if (!endingCall) showLanguages(result);
     measure(session, timing, result.text, result.final);
     el('draft').textContent = result.final || endingCall ? '' : result.text;
     if (!result.final && result.adapted?.length && !endingCall) {
       el('learning').hidden = el('forget').hidden = false;
       el('learnStatus').textContent = 'Draft adjusted using repeated pronunciations in this session.';
     }
-    if (result.final) showFinal(result.text, result);
+    if (result.final) {
+      const line = showFinal(result.text, result);
+      if (reviewer && line) {
+        const start = filtered ? result.onset : reviewStart;
+        const end = filtered ? result.last : result.frame;
+        if (start > 0 && end >= start && end-start < 375 && localAudio.has(start)) {
+          const samples = [];
+          for (let i=start; i<=end; i++) samples.push(localAudio.get(i));
+          secondOpinion(line, samples, reviewer, result.text);
+        }
+      }
+      reviewStart = result.frame + 1;
+      for (const i of localAudio.keys()) if (i <= result.frame) localAudio.delete(i);
+    }
+    const source = result.source === 'sravaani' ? 'SraVaani' :
+      result.reviewed ? 'Gama + Shruti · ' + (result.reviewPair === 'ta' ? 'Tamil' : 'Malayalam') : 'Gama';
     el('progress').textContent = (result.final ? 'Final' : 'Draft') +
-      ' · Gama · ' + result.ms + ' ms on server';
+      ' · ' + source + ' · ' + result.ms + ' ms on server';
   };
   connection.onclose = () => {
     if (cloud && inputDrained && context === session) return;
@@ -520,6 +713,8 @@ async function startCaptions(testing, file) {
   el('clip').disabled = true;
   el('replay').disabled = !file;
   el('filter').disabled = el('engine').disabled = el('language').disabled = true;
+  el('preview').disabled = el('enhance').disabled = el('mixed').disabled = true;
+  el('review').disabled = el('drafts').disabled = true;
   if (testing) {
     el('invite').disabled = el('answer').disabled = true;
     if (file) {
@@ -546,7 +741,10 @@ async function startCaptions(testing, file) {
       recording = session.createBufferSource();
       recording.buffer = padded;
     } else if (testing) {
-      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      const enhanced = el('engine').value === 'gemini-live' && el('enhance').checked;
+      // Device noise gates can discard whispers before the worklet sees them.
+      const stream = await navigator.mediaDevices.getUserMedia({audio:enhanced ?
+        {echoCancellation:true, noiseSuppression:false, autoGainControl:false, channelCount:1} : true});
       if (context !== session) {
         stream.getTracks().forEach(track => track.stop());
         return;
@@ -628,9 +826,15 @@ function reset(flush = false) {
   } else stopCaptions();
   el('listen').disabled = true;
   el('lines').replaceChildren();
+  if (callControl) {
+    callControl.onclose = callControl.onmessage = null;
+    if (callControl.readyState === 'open') callControl.send('hangup');
+    callControl = null;
+  }
   if (peer) { peer.onconnectionstatechange = null; peer.close(); }
   mic?.getTracks().forEach(track => track.stop());
   peer = mic = null;
+  el('softCall').disabled = false;
   el('clip').disabled = endingCall;
   el('replay').disabled = endingCall || !el('clip').files.length;
   el('testMic').disabled = endingCall;
@@ -653,17 +857,35 @@ async function start(isCaller) {
   try {
     const offer = isCaller ? null : readMessage('offer');
     el('status').textContent = 'Waiting for microphone permission…';
-    mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true}});
+    el('softCall').disabled = true;
+    const audio = el('softCall').checked
+      ? {echoCancellation:true, noiseSuppression:false, autoGainControl:true, channelCount:1}
+      : {echoCancellation:true};
+    mic = await navigator.mediaDevices.getUserMedia({audio});
     peer = new RTCPeerConnection();
     const pc = peer;
+    function remoteEnd() {
+      if (peer !== pc) return;
+      reset(true);
+      el('status').textContent = 'Call ended by peer';
+    }
+    function bindControl(channel) {
+      if (peer !== pc || channel.label !== 'swara-call') return;
+      callControl = channel;
+      channel.onmessage = event => { if (event.data === 'hangup') remoteEnd(); };
+      channel.onclose = remoteEnd;
+    }
+    if (isCaller) bindControl(pc.createDataChannel('swara-call'));
+    else pc.ondatachannel = event => bindControl(event.channel);
     pc.ontrack = event => {
       el('speaker').srcObject = event.streams[0];
-      event.track.addEventListener('ended', () => {
-        if (peer === pc) drainLive?.();
-      });
+      event.track.addEventListener('ended', remoteEnd);
       el('listen').disabled = false;
     };
-    pc.onconnectionstatechange = () => { el('status').textContent = 'Call ' + pc.connectionState; };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') return remoteEnd();
+      el('status').textContent = 'Call ' + pc.connectionState;
+    };
     mic.getTracks().forEach(track => pc.addTrack(track, mic));
     if (offer) await pc.setRemoteDescription(offer);
     await pc.setLocalDescription(isCaller ? await pc.createOffer() : await pc.createAnswer());

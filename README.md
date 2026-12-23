@@ -16,12 +16,64 @@ to the local process, including silence. It uses the Silero v6 model bundled
 with faster-whisper. It filters pauses and boosts quiet audio. It cannot
 separate overlapping speakers. Leave it off for the original volume detector.
 
+### Optional early drafts
+
+Run `start.cmd --hybrid` for the experimental local GPU mode. When Gama is ready,
+select **Show early SraVaani drafts** under **Live captions**. Leave it off
+for ordinary Gama captions. Pick Tamil + English or Malayalam + English when
+you know the pair. Auto can show the wrong script in the first few words.
+
+SraVaani sees at most the first 1.2 seconds of each phrase, with 80 ms of
+lookahead. Gama listens from the start and takes over at its first output.
+Only Gama's final caption, including its local checks and corrections, goes
+to the transcript and the `speech-final` event. Early drafts can change.
+Auto now protects mixed sentences with two or more distinct words in the
+same Indian script from replacement by an all-English review.
+
+The extra mode uses the existing gated SraVaani snapshot and local dependencies
+on this laptop. See [benchmark setup](docs/code-mix-live.md) for the exact
+snapshot and versions. If CUDA, weights, dependencies or GPU memory are
+unavailable, the server keeps ordinary Gama. Use `start.cmd` without the flag
+to avoid loading the second model. [Hybrid measurements](docs/hybrid-test.md)
+
 For a call, use two
 browser windows, exchange the invitation and reply, and start captions on the
 receiving side. The loopback server serves this laptop only. Call audio goes
 to the other peer through WebRTC. Recognition runs locally. Interim captions
 can change. Only the final transcript is emitted as a `speech-final` event
 with `detail.text` for future translation and speech generation.
+
+### Local Tamil and Malayalam review
+
+Choose **Gama**, **Auto-detect**, and **Automatic** under **Shruti review
+for Gama**. This is the default when both packs are available to the live
+worker. Gama streams the drafts. During a pause, Swara chooses Tamil–English
+or Malayalam–English for that phrase using the draft and any available audio
+hint. If both Indian scripts appear together, the automatic reviewer abstains.
+It can switch pairs between phrases. Each Shruti model still covers one pair.
+
+The reviewer uses the CPU during the existing pause. It skips busy or late
+reviews. When a whole suggestion fails the agreement check, Swara aligns
+matching words and can use just the parts that fit. For example, Gama can
+keep “Zoom” while Shruti supplies “meeting” in the same Malayalam sentence.
+New English words in a partial change need a similar consonant pattern in
+the original. The combined line keeps the normalized opening word, digits
+and existing English words in order. Expand the line to see Gama’s original.
+Automatic mode also skips late English checks.
+
+Select **Off** for the standard Gama checks. Select a fixed
+Shruti pair for a separate suggestion that leaves the final caption alone.
+See the [combined caption test](docs/fusion.md) and
+[earlier speaker and latency tests](docs/generalization.md).
+
+For a fresh installation run `uv pip install --python .venv shruti-onnx==0.2.0`.
+For automatic review also run
+`uv pip install --python .gama-env --no-deps shruti-onnx==0.2.0` in the
+configured Gama environment with ONNX Runtime.
+Copy the contents of each desired `<code>/onnx-int8/` directory from
+[Udgam Labs Shruti ONNX](https://huggingface.co/udgamlabs/Shruti-ONNX/tree/a15d53d46583a36213432797e4f5318d9f552437)
+into `shruti/<code>/` where the code is `ta`, `ml` or `hi`. Restart Swara.
+The optional packs are excluded from Git. See the [local comparison](docs/asr-study.md).
 
 ### Correct a recurring word
 
@@ -38,18 +90,34 @@ In GPU Auto mode, the session also compares English reviews with the
 streaming decoder. Two separate high-confidence reviews must agree on a
 single-word change with similar acoustic features and matching context
 before the app uses it in a later **draft**. A conflicting review resets
-that example. Automatic changes never override a final transcript.
+that example. These learned draft corrections never override a final transcript.
 The session retains up to 32 such examples. Forget corrections clears
 both the automatic examples and the manually entered corrections.
 
+## Tamil and Malayalam with English
+
+Use **Gama** with **Auto-detect** when the caller may switch languages. The
+caption area shows the languages estimated from the writing systems in the
+text. A separate audio hint appears when the local acoustic model supports
+Tamil or Malayalam in the caption. English in Latin script is an estimate.
+Romanized Tamil or Malayalam can look English. Choose a bilingual setting
+when you know the pair.
+
+Auto checks disputed spellings against a second local decoder during speech
+or the existing pause. Late results are skipped. A small list in
+`code_mix.py` restores English spellings of familiar borrowed words in a
+native sentence. Select **Mixed-language adjustment** under a changed
+caption to inspect the original. See [measurements and limitations](docs/code-mix-v2.md).
+
 ## Optional Gemini captions
 
-To start with Gemini available, open PowerShell in this folder and run
-`$env:GEMINI_API_KEY = Read-Host "Gemini API key" -MaskInput`, then
-`.\start.cmd`. Use PowerShell 7 for the masked prompt.
+Run `start.cmd --gemini` to enter the API key in a hidden prompt. Add
+`--hybrid` for the optional local draft engine. An existing `GEMINI_API_KEY`
+environment variable also works. Selecting a cloud engine sends audio to
+Google and may incur charges. Gama stays local.
 
 - **Gemini Transcribe Live 1 · cloud** streams audio including pauses to
-  Google in 40 ms packets through the local relay on port 8767. The default
+  Google in 16 ms packets through the local relay on port 8767. The default
   Live selection hints English, Hindi, Malayalam and Tamil. Choose a bilingual
   option to hint only that pair, or Auto-detect to send no language hints.
   The app shows Gemini's language when supplied and identifies the writing
@@ -57,6 +125,13 @@ To start with Gemini available, open PowerShell in this folder and run
   in Latin letters. Wait for Listening before speaking. Drafts can change
   until Google returns a final caption. For existing installs run
   `uv pip install --python .venv websockets==17.4` before restarting.
+  Quiet speech enhancement adjusts the input level and attenuates steady noise.
+  It cannot separate nearby speakers. The meter shows input level and gain.
+  On calls, the sender can also choose **Preserve quiet speech** before connecting.
+  Mixed-script recovery compares repeated drafts with the final and may make
+  mistakes. Expand a changed caption to see the original. Spelling alignment
+  uses the local Whisper vocabulary when installed. Optional Gama previews
+  use more CPU and never supply the final caption in this mode.
 - **Gemini Transcribe 1 · cloud** sends completed phrases to Google.
   Local Gama supplies drafts when available.
 

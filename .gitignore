@@ -4,6 +4,8 @@ turbo/
 indic/
 __pycache__/
 gama/
+shruti/
+.asr-panel/
 .gama-env/
 .env
 .env.*
@@ -17,3 +19,6 @@ gama/
 *.log
 *.pem
 *.key
+docs/code-mix-live.csv
+docs/code-mix-v2.csv
+docs/hybrid-test.csv

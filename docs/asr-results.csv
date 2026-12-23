@@ -1,0 +1,10 @@
+clip,words,gama_auto_word_edits,gama_first_ms_each_phrase,gama_final_ms_each_phrase,shorter_pause_word_edits,shruti_pair_word_edits,shruti_full_clip_decode_ms
+speech.wav,8,0,550,461,0,5,501
+testclip.wav,9,0,1155,375,0,1,696
+ml1.wav,19,10,855 685 665 972 960 1032 358,378 376 376 398 669 347 357,11,6,3541
+ta1.wav,9,6,571 583,513 413,7,9,1324
+hi0.wav,24,5,544,397,5,5,1619
+accents/en-2.wav,6,0,665,445,0,0,341
+accents/en-3.wav,9,1,742 926,463 538,4,3,499
+tanglish.mp3,16,7,656 759 873,385 429 319,7,1,1158
+ta-switch.wav,30,15,681,829,15,,

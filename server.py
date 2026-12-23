@@ -18,6 +18,7 @@ from faster_whisper.audio import pad_or_trim
 from faster_whisper.tokenizer import Tokenizer
 from indic_asr import IndicRecognizer
 import gemini_asr
+import shruti_review
 
 ROOT = Path(__file__).resolve().parent
 gemini_key = os.environ.pop("GEMINI_API_KEY", "").strip()
@@ -113,18 +114,24 @@ class Handler(BaseHTTPRequestHandler):
             probe = HTTPConnection("127.0.0.1", 8766, timeout=0.5)
             device = None
             filtered = False
+            drafts = False
+            review_pairs = []
             try:
                 probe.request("GET", "/ready")
                 response = probe.getresponse()
                 available = response.read(32) == b"gama-ready"
                 device = response.getheader("X-ASR-Device")
                 filtered = response.getheader("X-ASR-Filter") == "1"
+                drafts = response.getheader("X-ASR-Drafts") == "1"
+                review_pairs = response.getheader("X-ASR-Pairs","").split(",")
             except (OSError, HTTPException):
                 available = False
             finally:
                 probe.close()
             loading = not available and worker is not None and worker.poll() is None
             self.respond(json.dumps({"gama": available, "loading": loading, "device": device,
+                                     "shruti": shruti_review.available(), "drafts": drafts,
+                                     "autoReview": {"ta","ml"}.issubset(review_pairs),
                                      "filtered": filtered, "gemini": bool(gemini_key),
                                      "geminiLive": live_ready.is_set()}).encode(),
                          "application/json")
@@ -136,14 +143,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
+        local_review = self.path.startswith("/local-review/")
         cloud = self.path.startswith("/gemini-caption/")
-        prefix = "/gemini-caption/" if cloud else "/caption/"
+        prefix = "/local-review/" if local_review else "/gemini-caption/" if cloud else "/caption/"
         language = self.path.removeprefix(prefix)
         verify = self.path == "/verify-english"
         if not verify and (self.path != prefix + language or language not in (
             "auto", "en", "hi", "ml", "ta", "hi-native", "ml-native", "ta-native"
         )):
             return self.send_error(404)
+        if local_review:
+            if language not in shruti_review.available():
+                return self.send_error(404)
+            if self.headers.get("Origin") not in ("http://127.0.0.1:8765", "http://localhost:8765"):
+                return self.send_error(403)
         if cloud:
             if language.endswith("-native"):
                 return self.send_error(404)
@@ -158,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self.send_error(400)
-        if not 0 < size <= 16000 * 8 * 4 or size % 4:
+        if not 0 < size <= 16000 * (30 if local_review else 8) * 4 or size % 4:
             return self.send_error(400)
         samples = np.frombuffer(self.rfile.read(size), dtype="<f4")
         if not np.isfinite(samples).all():
@@ -166,7 +179,12 @@ class Handler(BaseHTTPRequestHandler):
         if verify:
             return self.respond(json.dumps(check_english(samples)).encode(), "application/json")
         start = perf_counter()
-        if cloud:
+        if local_review:
+            text = shruti_review.recognize(samples, language)
+            if text is None:
+                return self.respond(b'{"error":"Local review unavailable"}', "application/json", 503)
+            engine, device = "Shruti", "cpu"
+        elif cloud:
             try:
                 text = gemini_asr.transcribe(samples, language, gemini_key)
             except gemini_asr.GeminiError as error:
@@ -181,6 +199,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if "--gemini" in sys.argv and not gemini_key:
+        from getpass import getpass
+        gemini_key = getpass("Gemini API key (blank for local only): ").strip()
     http = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
     worker = None
     live_ready = threading.Event()
@@ -194,6 +215,8 @@ if __name__ == "__main__":
         runtime = ROOT / ".gama-env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         if runtime.exists() and (ROOT / "gama/model.nemo").exists():
             args = [] if gpu else ["--cpu"]
+            if gpu and "--hybrid" in sys.argv:
+                args.append("--hybrid")
             worker = subprocess.Popen([str(runtime), str(ROOT / "live_asr.py"), *args], cwd=ROOT)
         if gpu:
             # Prepare the fallback during streaming startup, outside the HTTP loop.

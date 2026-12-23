@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const source = fs.readFileSync(__dirname + '/live-capture.js', 'utf8');
 
-function replay(blocks, filtered = false, shortFrames = false) {
+function replay(blocks, filtered = false, geminiLive = false, enhance = false) {
   const messages = [];
   let capture;
   const env = {
@@ -13,12 +13,13 @@ function replay(blocks, filtered = false, shortFrames = false) {
     AudioWorkletProcessor: class {
       port = { postMessage: data => messages.push(structuredClone(data)) };
     },
-    registerProcessor: (_, Capture) => { capture = new Capture({processorOptions:{filtered, shortFrames}}); }
+    registerProcessor: (_, Capture) => { capture = new Capture({processorOptions:{filtered, geminiLive, enhance}}); }
   };
   vm.runInNewContext(source, env);
   for (const [count, level] of blocks) {
-    const input = new Float32Array(128).fill(level);
+    const input = new Float32Array(128);
     for (let i = 0; i < count; i++) {
+      for (let j = 0; j < input.length; j++) input[j] = typeof level === 'function' ? level(i*128+j) : level;
       capture.process([[input]]);
       env.currentTime += 0.008;
     }
@@ -27,16 +28,32 @@ function replay(blocks, filtered = false, shortFrames = false) {
   capture.port.onmessage({data:'drain'});
   assert.equal(capture.process([]), false);
   assert.deepEqual(messages.pop(), {drained:true});
-  assert.ok(messages.every(m => m.samples?.length === (shortFrames ? 640 : 1280) && m.lastVoice >= m.onset));
+  assert.ok(messages.every(m => m.samples?.length === (geminiLive ? 256 : 1280) && m.lastVoice >= m.onset));
   return messages;
 }
 
-test('Gemini Live preserves pauses and pads the last 40 ms packet', () => {
-  const frames = replay([[5, 0], [7, 0.5]], true, true);
+test('Gemini Live preserves pauses and pads the last 16 ms packet', () => {
+  const frames = replay([[2, 0], [3, 0.5]], true, true);
   assert.deepEqual(frames.map(f => f.final), [false, false, true]);
   assert.ok(frames[0].samples.every(x => x === 0));
-  assert.ok(Math.abs(frames[1].onset - 0.04) < 1e-6);
-  assert.ok(frames[2].samples.every((x, i) => x === (i < 256 ? 0.5 : 0)));
+  assert.ok(Math.abs(frames[1].onset - 0.016) < 1e-6);
+  assert.ok(frames[2].samples.every((x, i) => x === (i < 128 ? 0.5 : 0)));
+});
+
+test('level control boosts soft onsets immediately, limits peaks and never duplicates packets', () => {
+  const tone = i => Math.sin(i*Math.PI/8);
+  const frames = replay([[20,0],[2,i=>tone(i)*0.0002],[2,tone]],true,true,true);
+  assert.equal(frames.length,12);
+  assert.ok(frames[10].level.active);
+  assert.ok(Math.max(...frames[10].samples)>0.01);
+  assert.ok(frames[11].samples.every(x=>Math.abs(x)<0.95));
+});
+
+test('steady fan hum is attenuated and silence stays silent', () => {
+  const frames = replay([[200,i=>0.02*Math.sin(i*Math.PI/64)]],true,true,true);
+  assert.ok(!frames.at(-1).level.active);
+  assert.ok(Math.max(...frames.at(-1).samples)<0.01);
+  assert.ok(replay([[2,0]],true,true,true)[0].samples.every(x=>x===0));
 });
 
 test('filtered mode delivers soft audio, timing and a single final packet', () => {

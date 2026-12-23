@@ -6,9 +6,11 @@ import threading
 
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
-from websockets.exceptions import ConnectionClosed, WebSocketException
+from websockets.exceptions import WebSocketException
 
 from gemini_asr import _LANGUAGES, language_hints
+from mixed_transcript import MixedTranscript
+from code_mix import english_forms
 
 
 URL = ("wss://generativelanguage.googleapis.com/ws/"
@@ -25,19 +27,20 @@ def setup(language):
         "realtimeInputConfig": {"automaticActivityDetection": {
             "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
             "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-            "silenceDurationMs": 250,
-            "prefixPaddingMs": 80,
+            "silenceDurationMs": 160,
+            "prefixPaddingMs": 160,
         }},
     }}
 
 
-async def upload(browser, remote):
+async def upload(browser, remote, finished):
     async for packet in browser:
         if packet == "drain":
+            finished.clear()
             await remote.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
             return True
-        if not isinstance(packet, bytes) or len(packet) != 1280:
-            await browser.close(1003, "Expected 40 ms of PCM16")
+        if not isinstance(packet, bytes) or len(packet) not in (512, 1280):
+            await browser.close(1003, "Expected 16 or 40 ms of PCM16")
             return False
         await remote.send(json.dumps({"realtimeInput": {"audio": {
             "mimeType": "audio/pcm;rate=16000",
@@ -46,19 +49,29 @@ async def upload(browser, remote):
     return False
 
 
-async def download(browser, remote, finished):
+async def download(browser, remote, finished, language):
+    mixed = MixedTranscript(language)
     async for raw in remote:
         message = json.loads(raw)
         if "error" in message:
             raise ValueError("Cloud transcription error")
         content = message.get("serverContent", {})
         for field in ("interimInputTranscription", "inputTranscription"):
-            text = content.get(field, {}).get("text", "").strip()
+            text = (content.get(field, {}).get("text") or "").strip()
             if text:
                 final = field == "inputTranscription"
                 item = content[field]
-                await browser.send(json.dumps({"text": text, "final": final,
-                    "language": item.get("languageCode") or item.get("languageCodes")}))
+                caption = {"text": text, "final": final,
+                           "language": item.get("languageCode") or item.get("languageCodes")}
+                if final:
+                    recovered = mixed.finish(text)
+                    if language in ("auto", "india", "ta", "ml"):
+                        recovered = english_forms(recovered)
+                    if recovered != text:
+                        caption["recovered"] = recovered
+                else:
+                    mixed.observe(text)
+                await browser.send(json.dumps(caption))
                 if final:
                     finished.set()
         if content.get("turnComplete"):
@@ -78,15 +91,14 @@ async def relay(browser, api_key):
                 raise ValueError("Live setup failed")
             await browser.send('{"ready":true}')
             finished = asyncio.Event()
-            sender = asyncio.create_task(upload(browser, remote))
-            receiver = asyncio.create_task(download(browser, remote, finished))
+            sender = asyncio.create_task(upload(browser, remote, finished))
+            receiver = asyncio.create_task(download(browser, remote, finished, language))
             try:
                 await asyncio.wait((sender, receiver), return_when=asyncio.FIRST_COMPLETED)
                 if receiver.done():
                     receiver.result()
                     raise ValueError("Live session closed")
                 if sender.result():
-                    finished.clear()
                     try:
                         await asyncio.wait_for(finished.wait(), 2.5)
                     except TimeoutError:
