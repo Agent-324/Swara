@@ -34,6 +34,12 @@ def run(engine, item):
         )
         m = metrics(events, "", len(x) / 16000)
         result = {k: m[k] for k in ("text", "first_ms", "stable_ms", "tail_ms")}
+        if (
+            engine == "primary"
+            and item["split"] in ("stable", "verify")
+            and "before_stable" not in info
+        ):
+            raise RuntimeError("Restart the updated ASR worker before recording stability data")
         result.update(info, verified=verified)
     return dict(id=item["id"], sha=item["sha"], **result)
 
@@ -58,6 +64,9 @@ def main():
     parser.add_argument("--jobs", type=int, default=1)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--fresh", action="store_const", dest="split", const="primary")
+    group.add_argument("--stable", action="store_const", dest="split", const="stable")
+    group.add_argument("--verify", action="store_const", dest="split", const="verify")
+    group.add_argument("--ml-check", action="store_const", dest="split", const="ml-check")
     for split in ("timing", "extra", "eval", "confirm", "fusion", "words", "calls"):
         group.add_argument("--" + split, action="store_const", dest="split", const=split)
     parser.add_argument("--label", default="")
@@ -73,6 +82,8 @@ def main():
         data = [r for r in data if r["split"] == "eval" and int(r["id"][-3:]) < 10]
         if args.engine == "compare":
             return paired_timing(data, args.label)
+    elif args.split == "ml-check":
+        data = [r for r in data if r["split"] == "primary" and r["lang"] == "ml"]
     elif args.split:
         data = [r for r in data if r["split"] == args.split]
     else:

@@ -19,6 +19,7 @@ from speech_gate import Gate, load_detector
 from call_memory import CallMemory
 from automatic_review import PauseReview, ReviewPool, combine
 from shruti_primary import decision
+from stable_caption import refine
 from word_selection import call_spellings, recover_english
 import shruti_review
 from code_mix import english_forms, opening_name, repair_script, written_languages
@@ -265,6 +266,7 @@ def run():
                     reason = "no-pair" if primary_mode and final else None
                     fused = False
                     before_words = None
+                    before_stable = None
                     vectors_job = None
                     if final and specialist:
                         pair = specialist.code
@@ -275,7 +277,12 @@ def run():
                                               verified=verified, corrections=bool(memory.learned))
                             if reason == "shruti":
                                 replacement = english_forms(alternate)
-                                if replacement != english_forms(text):
+                                guide = english_forms(text)
+                                adjusted = refine(guide, replacement, pair, drafts_seen)
+                                if adjusted != replacement:
+                                    before_stable = call_spellings(replacement)
+                                    replacement = adjusted
+                                if replacement != guide:
                                     base = text
                                 text, source = replacement, "shruti"
                                 stream.detected = pair
@@ -305,7 +312,7 @@ def run():
                             if raw == text.split():
                                 text, adapted = memory.revise_draft(raw, vectors, matches)
                     if final or text != previous:
-                        if not final and specialist and not primary_mode and source == "gama" and text:
+                        if not final and specialist and source == "gama" and text:
                             drafts_seen.append(text)
                         display = text
                         if final and not base and not verified and not adapted and lang in ("auto", "ta", "ml"):
@@ -327,6 +334,7 @@ def run():
                             original=english_forms(base) if base else (original if final and display != original and not verified and not adapted else None),
                             decision=reason,
                             skippedTail=bool(skip_tail),
+                            beforeStable=before_stable,
                             reviewPair=pair, reviewReady=ready, reviewed=base is not None, fused=fused,
                             beforeWords=before_words, spellingChanged=spelling_changed,
                             ms=round((perf_counter() - start) * 1000),

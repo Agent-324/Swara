@@ -23,11 +23,12 @@ def annotate(m):
     return "{" + word + "}" if re.fullmatch("[a-zA-Z][a-zA-Z '-]{1,32}", word) else ""
 
 
-def add_indic(folder, fusion=False, words=False, calls=False, primary=False):
+def add_indic(folder, fusion=False, words=False, calls=False, primary=False, stable=False, verify=False):
     import duckdb
     import soundfile as sf
 
-    words = words or calls or primary
+    stable = stable or verify
+    words = words or calls or primary or stable
     rng = random.Random(19044 if calls else 19043 if words else 19042 if fusion else 19041)
     db = duckdb.connect(config={"threads": 2, "memory_limit": "600MB"})
     data = json.loads((ROOT / "manifest.json").read_text(encoding="utf8"))
@@ -35,12 +36,17 @@ def add_indic(folder, fusion=False, words=False, calls=False, primary=False):
     if primary:
         prefix = "primary"
         rng = random.Random(19045)
+    if stable:
+        prefix = "verify" if verify else "stable"
+        rng = random.Random(19047 if verify else 19046)
     data = [x for x in data if not x["id"].startswith(prefix + "-")]
     extra = []
     seen = {x["speaker"] for x in data} if fusion or words else set()
     for lang, name in (("ta", "tamil"), ("ml", "malayalam")):
         shard = "valid-00001*.parquet" if words else "valid-00000*.parquet"
-        if primary:
+        if stable:
+            ds = db.read_parquet(str(next((folder / name).glob("train-00000*.parquet"))))
+        elif primary:
             ds = db.read_parquet(str(folder / name / "valid-*.parquet"))
         else:
             ds = db.read_parquet(str(next((folder / name).glob(shard))))
@@ -62,7 +68,7 @@ def add_indic(folder, fusion=False, words=False, calls=False, primary=False):
                 candidates.append((sid, district, gender, ref, fn, scenario))
         counts = Counter()
         selected = {}
-        for i in range(40 if calls else 20 if fusion else 50):
+        for i in range(40 if calls or verify else 20 if fusion else 50):
             remaining = [r for r in candidates if r[0] not in seen]
             if not remaining:
                 break
@@ -80,7 +86,10 @@ def add_indic(folder, fusion=False, words=False, calls=False, primary=False):
                 "refs": [ref],
             }
         print(lang, len(selected), len(counts))
-        for (item,) in ds.select("audio_filepath").fetchall():
+        audio_rows = (
+            ds.filter(duckdb.SQLExpression("audio_filepath.path").isin(*selected)) if stable else ds
+        )
+        for (item,) in audio_rows.select("audio_filepath").fetchall():
             if item["path"] not in selected:
                 continue
             row = selected.pop(item["path"])
@@ -92,7 +101,7 @@ def add_indic(folder, fusion=False, words=False, calls=False, primary=False):
             extra.append(row)
         assert not selected
     if words:
-        assert len(extra) == (80 if calls else 100)
+        assert len(extra) == (80 if calls or verify else 100)
     rng.shuffle(extra)
     data.extend(extra)
     assert len({r["sha"] for r in data}) == len(data)
@@ -106,4 +115,6 @@ if __name__ == "__main__":
         "--words" in sys.argv[2:],
         "--calls" in sys.argv[2:],
         "--primary" in sys.argv[2:],
+        "--stable" in sys.argv[2:],
+        "--verify" in sys.argv[2:],
     )

@@ -41,7 +41,16 @@ four quiet packets so the final phrase gets the same pause as live audio.
 This padding is confined to file playback. Stopping a live session can
 still flush the last phrase directly to Gama.
 
-See the [primary ASR comparison](docs/shruti-primary.md).
+Swara checks Shruti's first word against the two most recent distinct Gama
+drafts. It can retain an established opening when the spellings or adjacent
+words agree. A new script or conflicting evidence can still change the first
+word. In Malayalam, when Gama repeatedly wrote an English word and Shruti
+wrote a matching pronunciation in Malayalam, Swara can restore the Latin
+spelling and keep a recognized Malayalam ending. It skips ambiguous matches.
+Both checks use text already available at finalization.
+
+See the [stability and Malayalam results](docs/stable-captions.md) and the
+[original primary ASR comparison](docs/shruti-primary.md).
 
 ### Optional early drafts
 

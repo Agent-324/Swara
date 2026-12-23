@@ -62,6 +62,11 @@ def gama(signal, language, hybrid=False, sources=None, metadata=None, smart=Fals
                     if primary:
                         metadata.update(decision=data["decision"],source=data["source"],
                                         skipped_tail=data["skippedTail"])
+                        if "beforeStable" in data:
+                            metadata["before_stable"] = data["beforeStable"]
+                            old = data["beforeStable"] or data["text"]
+                            replay = events[:-1] + [(events[-1][0], old)]
+                            metadata["old_stable_ms"] = metrics(replay,"",len(signal)/16000)["stable_ms"]
                     if smart or primary:
                         if "reviewPair" not in data:
                             raise RuntimeError("Start an updated Swara worker with automatic review")

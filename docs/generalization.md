@@ -110,3 +110,19 @@ The [primary ASR test](shruti-primary.md) uses both validation shards after all 
 ~~~
 
 The earlier 37-token diagnostic needs the original private predictions for the `calls` panel. Run `.venv/Scripts/python.exe -X utf8 -c "from primary_report import quality; quality()"` to evaluate just the 100 fresh speakers.
+
+### Stable openings and Malayalam switches
+
+For the [next comparison](stable-captions.md), append two panels from the first training shard of each language in the same approved IndicVoices snapshot. Run after the validation panels to exclude all previous IDs. The first 100 speakers informed the design. The final check used another 80. The historical timing baseline used the preceding primary build. A new run of that baseline requires that earlier worker. The paired quality comparison uses one updated worker, which saves the previous final reading if it changed. Keep other calls idle for the serial timing steps.
+
+~~~powershell
+.venv/Scripts/python.exe indic_panel.py $indic --stable
+.venv/Scripts/python.exe indic_panel.py $indic --verify
+& $py run_speakers.py primary --timing --label=-beforestable
+& $py run_speakers.py smart --verify --jobs 4
+# Start the updated worker for the remaining steps.
+& $py run_speakers.py primary --verify --jobs 4
+& $py run_speakers.py primary --timing --label=-finalstable
+& $py run_speakers.py primary --ml-check --jobs 4
+.venv/Scripts/python.exe -X utf8 stability_report.py
+~~~
