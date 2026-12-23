@@ -53,7 +53,7 @@ def main():
     parser.add_argument("engine", choices=["auto", "pair", "shruti", "smart", "compare"])
     parser.add_argument("--jobs", type=int, default=1)
     group = parser.add_mutually_exclusive_group()
-    for split in ("timing", "extra", "eval", "confirm", "fusion"):
+    for split in ("timing", "extra", "eval", "confirm", "fusion", "words", "calls"):
         group.add_argument("--" + split, action="store_const", dest="split", const=split)
     parser.add_argument("--label", default="")
     args = parser.parse_args()
@@ -72,7 +72,7 @@ def main():
         data = [r for r in data if r["split"] == args.split]
     else:
         data = [r for r in data if r["split"] in ("dev", "eval")]
-    suffix = "-" + args.split if args.split in ("timing", "extra", "confirm", "fusion") else ""
+    suffix = "-" + args.split if args.split and args.split != "eval" else ""
     path = ROOT / (args.engine + args.label + suffix + ".jsonl")
     done = (
         {json.loads(s)["sha"] for s in path.read_text(encoding="utf8").splitlines()}

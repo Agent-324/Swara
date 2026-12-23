@@ -4,6 +4,7 @@ import re
 from http.client import HTTPConnection, HTTPException
 import os
 import sys
+from collections import deque
 import torch
 from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter
@@ -17,6 +18,7 @@ from indic_asr import IndicRecognizer
 from speech_gate import Gate, load_detector
 from call_memory import CallMemory
 from automatic_review import PauseReview, ReviewPool, combine
+from word_selection import call_spellings, recover_english
 import shruti_review
 from code_mix import english_forms, opening_name, repair_script, written_languages
 from sravaani_live import DraftEngine, OpeningDraft
@@ -140,6 +142,7 @@ def run():
         sequence = 0
         phrase = 0
         previous = ""
+        drafts_seen = deque(maxlen=8)
         opening, early, check, recheck = [], None, None, None
         audio, review = [], None
         previous_end = 0
@@ -245,6 +248,7 @@ def run():
                     pair = None
                     ready = False
                     fused = False
+                    before_words = None
                     vectors_job = None
                     if final and specialist:
                         pair = specialist.code
@@ -256,6 +260,9 @@ def run():
                                 vectors_job = inference.submit(stream.word_vectors)
                             primary, secondary = english_forms(text), english_forms(alternate)
                             merged = combine(primary, secondary, pair)
+                            selected = recover_english(merged, secondary, pair, drafts_seen)
+                            if selected != merged:
+                                before_words, merged = merged, selected
                             if merged != primary:
                                 base, text = text, merged
                                 fused = merged != secondary
@@ -273,9 +280,18 @@ def run():
                             if raw == text.split():
                                 text, adapted = memory.revise_draft(raw, vectors, matches)
                     if final or text != previous:
+                        if not final and specialist and source == "gama" and text:
+                            drafts_seen.append(text)
                         display = text
                         if final and not base and not verified and not adapted and lang in ("auto", "ta", "ml"):
                             display = english_forms(text)
+                        spelling_changed = False
+                        if specialist and source == "gama" and not verified and not adapted and not memory.learned:
+                            rendered = call_spellings(display)
+                            spelling_changed = rendered != display
+                            if final and spelling_changed and before_words is None:
+                                before_words = display
+                            display = rendered
                         languages = written_languages(display)
                         acoustic = hint[0] if hint and hint[0] in languages else None
                         socket.send(json.dumps(dict(
@@ -285,10 +301,12 @@ def run():
                             languages=languages, language=acoustic or stream.detected, acoustic=acoustic,
                             original=english_forms(base) if base else (original if final and display != original and not verified and not adapted else None),
                             reviewPair=pair, reviewReady=ready, reviewed=base is not None, fused=fused,
+                            beforeWords=before_words, spellingChanged=spelling_changed,
                             ms=round((perf_counter() - start) * 1000),
                         )))
                     previous = text
                     if final:
+                        drafts_seen.clear()
                         if specialist:
                             specialist.cancel()
                             specialist = PauseReview(pairs, lang)

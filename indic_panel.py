@@ -23,19 +23,21 @@ def annotate(m):
     return "{" + word + "}" if re.fullmatch("[a-zA-Z][a-zA-Z '-]{1,32}", word) else ""
 
 
-def add_indic(folder, fusion=False):
+def add_indic(folder, fusion=False, words=False, calls=False):
     import duckdb
     import soundfile as sf
 
-    rng = random.Random(19042 if fusion else 19041)
+    words = words or calls
+    rng = random.Random(19044 if calls else 19043 if words else 19042 if fusion else 19041)
     db = duckdb.connect(config={"threads": 2, "memory_limit": "600MB"})
     data = json.loads((ROOT / "manifest.json").read_text(encoding="utf8"))
-    prefix = "fusion-iv" if fusion else "extra"
+    prefix = "calls" if calls else "words" if words else "fusion-iv" if fusion else "extra"
     data = [x for x in data if not x["id"].startswith(prefix + "-")]
     extra = []
-    seen = {x["speaker"] for x in data} if fusion else set()
+    seen = {x["speaker"] for x in data} if fusion or words else set()
     for lang, name in (("ta", "tamil"), ("ml", "malayalam")):
-        ds = db.read_parquet(str(next((folder / name).glob("valid-00000*.parquet"))))
+        shard = "valid-00001*.parquet" if words else "valid-00000*.parquet"
+        ds = db.read_parquet(str(next((folder / name).glob(shard))))
         rows = ds.select(
             "speaker_id,district,gender,duration,unsanitized_normalized,"
             "audio_filepath.path,scenario"
@@ -43,26 +45,35 @@ def add_indic(folder, fusion=False):
         rng.shuffle(rows)
         candidates = []
         for sid, district, gender, length, reference, fn, scenario in rows:
-            if not (1.8 <= length <= 8 and scenario == "Extempore" and district):
+            if not (1.8 <= length <= 8 and district):
+                continue
+            if scenario not in (("Conversation", "Extempore") if words else ("Extempore",)):
                 continue
             ref = re.sub(r"\[([^\]]+)\]", annotate, re.sub(r"<[^>]+>", " ", reference))
-            if fusion:
+            if fusion or words:
                 ref = re.sub(r"\{(?:ugh|tsk)\}", " ", ref, flags=re.IGNORECASE)
             if terms(ref) and re.search("[஀-௿ഀ-ൿ]", ref):
-                candidates.append((sid, district, gender, ref, fn))
+                candidates.append((sid, district, gender, ref, fn, scenario))
         counts = Counter()
         selected = {}
-        for i in range(20 if fusion else 50):
+        for i in range(40 if calls else 20 if fusion else 50):
             remaining = [r for r in candidates if r[0] not in seen]
             if not remaining:
                 break
-            sid, district, gender, ref, fn = min(remaining, key=lambda r: counts[r[1]])
+            sid, district, gender, ref, fn, scenario = min(remaining, key=lambda r: counts[r[1]])
             counts[district] += 1
             seen.add(sid)
             selected[fn] = {
                 "id": f"{prefix}-{lang}-{i:03}",
                 "lang": lang,
-                "split": "fusion" if fusion else "extra",
+                "split": "calls"
+                if calls
+                else "words"
+                if words
+                else "fusion"
+                if fusion
+                else "extra",
+                "scenario": scenario,
                 "speaker": sid,
                 "district": district,
                 "gender": gender,
@@ -80,6 +91,8 @@ def add_indic(folder, fusion=False):
             sf.write(ROOT / (row["id"] + ".wav"), samples, rate, subtype="PCM_16")
             extra.append(row)
         assert not selected
+    if words:
+        assert len(extra) == (80 if calls else 100)
     rng.shuffle(extra)
     data.extend(extra)
     assert len({r["sha"] for r in data}) == len(data)
@@ -87,4 +100,9 @@ def add_indic(folder, fusion=False):
 
 
 if __name__ == "__main__":
-    add_indic(Path(sys.argv[1]), "--fusion" in sys.argv[2:])
+    add_indic(
+        Path(sys.argv[1]),
+        "--fusion" in sys.argv[2:],
+        "--words" in sys.argv[2:],
+        "--calls" in sys.argv[2:],
+    )

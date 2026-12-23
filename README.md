@@ -57,9 +57,14 @@ reviews. When a whole suggestion fails the agreement check, Swara aligns
 matching words and can use just the parts that fit. For example, Gama can
 keep “Zoom” while Shruti supplies “meeting” in the same Malayalam sentence.
 New English words in a partial change need a similar consonant pattern in
-the original. The combined line keeps the normalized opening word, digits
-and existing English words in order. Expand the line to see Gama’s original.
-Automatic mode also skips late English checks.
+the original. A final word check compares individual spellings with Shruti,
+the existing local vocabulary and up to eight recent Gama drafts for that
+phrase. It can correct a likely misheard English word or restore Latin script
+for matching sounds. It protects the opening word, numbers and repeated
+English words. Common call terms like “ഹലോ” and “ஹலோ” display as “hello”
+from the draft onward. This spelling pass also works when Shruti is busy.
+Expand a changed line to check the original. Automatic mode skips late
+English checks. [English word selection results](docs/word-selection.md)
 
 Select **Off** for the standard Gama checks. Select a fixed
 Shruti pair for a separate suggestion that leaves the final caption alone.

@@ -74,3 +74,23 @@ After preparing the previous splits, the following commands append new speakers 
 & $py run_speakers.py shruti --fusion
 .venv/Scripts/python.exe -X utf8 fusion_report.py
 ~~~
+
+### English word selection
+
+The [word selection report](word-selection.md) separates the development replay of 39 misses from the final independent test. Build the two panels in order with the second validation shard for each language from the same IndicVoices revision. Each panel excludes the IDs in the earlier manifest. The second panel also excludes the first panel's speakers.
+
+~~~powershell
+.venv/Scripts/python.exe indic_panel.py $indic --words
+.venv/Scripts/python.exe indic_panel.py $indic --calls
+& $py run_speakers.py smart --calls --jobs 4
+& $py run_speakers.py smart --timing --label=-callwords
+& $py word_report.py --replay-calls
+& $py run_speakers.py shruti --calls
+.venv/Scripts/python.exe -X utf8 word_report.py
+~~~
+
+The diagnostic needs the original private fusion recordings and predictions. The timing table also uses prior measurements from the whole build before word selection (`smart-beforewords-timing.jsonl`) and the intermediate selector without spelling changes (`smart-afterwords-timing.jsonl`). On a clean computer, use the following command after the 80 new replays to produce the accuracy comparison without those historical logs.
+
+~~~powershell
+.venv/Scripts/python.exe -X utf8 -c "from word_report import accuracy; accuracy()"
+~~~

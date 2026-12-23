@@ -62,6 +62,10 @@ def gama(signal, language, hybrid=False, sources=None, metadata=None, smart=Fals
                             raise RuntimeError("Start an updated Swara worker with automatic review")
                         metadata.update(pair=data["reviewPair"],ready=data["reviewReady"],fused=data.get("fused",False),
                                         reviewed=data["reviewed"],original=data.get("original"))
+                        if "beforeWords" in data:
+                            metadata["before_words"] = data["beforeWords"]
+                        if "spellingChanged" in data:
+                            metadata["spelling_changed"] = data["spellingChanged"]
                 break
         worker.join()
     return events, bool(data.get("verified"))

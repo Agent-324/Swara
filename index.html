@@ -180,7 +180,7 @@ async function checkEngine() {
 function updateReviewHelp() {
   const mode = el('review').value;
   el('reviewHelp').textContent = mode === 'auto'
-      ? 'Chooses Tamil or Malayalam with English per phrase. Combines matching parts of both captions if Shruti is ready during the pause. Other languages stay with Gama.'
+      ? 'Chooses Tamil or Malayalam with English per phrase. Shows familiar call words in Latin script and checks uncertain words against Shruti during the pause.'
     : mode ? 'Shows a separate local second opinion after each phrase.' : 'Only Gama and its standard checks are used.';
 }
 el('review').onchange = () => { el('review').dataset.chosen = 'yes'; updateReviewHelp(); };
@@ -331,7 +331,8 @@ function showFinal(text, result) {
   if (result?.original) {
     const note = document.createElement('details');
     const label = document.createElement('summary');
-    label.textContent = result.fused ? 'Combined caption · see Gama original' :
+    label.textContent = result.spellingChanged && !result.reviewed ? 'English spelling · see original' :
+      result.fused ? 'Combined caption · see Gama original' :
       result.reviewed ? 'Shruti review · see Gama caption' : 'Mixed-language adjustment · see original';
     note.append(label, result.original);
     line.append(note);
