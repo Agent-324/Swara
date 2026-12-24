@@ -89,7 +89,8 @@ label,output,audio{display:block;margin:.75rem 0}
   <small id="primaryHelp" hidden>Gama detects the language and streams drafts. Shruti finishes Tamil or Malayalam with English during the pause. Swara checks repeated opening words and English spellings against the drafts. Gama covers other languages and late results.</small>
   <label id="reviewRow" hidden>Shruti review for Gama
     <select id="review">
-      <option value="auto" disabled>Automatic · Tamil or Malayalam + English</option>
+      <option value="full" disabled>Full phrase · Shruti final · follows spoken language</option>
+      <option value="auto" disabled>Fast Auto · Tamil or Malayalam + English</option>
       <option value="">Off</option>
       <option value="ta">Shruti · Tamil + English</option>
       <option value="ml">Shruti · Malayalam + English</option>
@@ -127,7 +128,7 @@ label,output,audio{display:block;margin:.75rem 0}
 <script>
 const el = id => document.getElementById(id);
 let engineChosen = false, filterAvailable = false, gamaAvailable = false, reviewAvailable = false;
-let draftsAvailable = false;
+let draftsAvailable = false, reviewPairs = [];
 let languageChosen = false;
 el('language').addEventListener('change', () => { languageChosen = true; });
 for (const id of ['language','engine']) {
@@ -143,10 +144,10 @@ async function checkEngine() {
     el('engine').querySelector('[value="primary"]').disabled = !engines.shrutiPrimary;
     draftsAvailable = !!engines.drafts && gamaAvailable;
     el('draftRow').hidden = !draftsAvailable || el('engine').value !== 'gama';
-    const installed = engines.shruti || [];
+    const installed = reviewPairs = engines.shruti || [];
     reviewAvailable = installed.length > 0 || engines.autoReview;
     for (const item of el('review').options) {
-      item.disabled = item.value === 'auto' ? !engines.autoReview :
+      item.disabled = item.value === 'full' ? !installed.length : item.value === 'auto' ? !engines.autoReview :
         !!item.value && !installed.includes(item.value);
     }
     if (!engines.loading && !el('review').disabled && !el('review').dataset.chosen) {
@@ -183,7 +184,9 @@ async function checkEngine() {
 }
 function updateReviewHelp() {
   const mode = el('review').value;
-  el('reviewHelp').textContent = mode === 'auto'
+  el('reviewHelp').textContent = mode === 'full'
+    ? 'Gama streams drafts. Choose a pair under Spoken language, or use Auto-detect to follow the script in each phrase. Enable quiet speech detection for soft voices. Shruti takes extra time to finish the caption. Expand it to compare with Gama.'
+    : mode === 'auto'
       ? 'Chooses Tamil or Malayalam with English per phrase. Shows familiar call words in Latin script and checks uncertain words against Shruti during the pause.'
     : mode ? 'Shows a separate local second opinion after each phrase.' : 'Only Gama and its standard checks are used.';
 }
@@ -349,6 +352,23 @@ function showFinal(text, result) {
   return line;
 }
 
+function fullPair(language, result, installed) {
+  if (!result.text.trim() || result.adapted?.length) return null;
+  if (language !== 'auto') return installed.includes(language) ? language : null;
+  const native = result.languages.filter(code => code !== 'en');
+  if (native.includes(result.acoustic) && installed.includes(result.acoustic)) return result.acoustic;
+  return native.length === 1 && installed.includes(native[0]) ? native[0] : null;
+}
+
+async function localText(samples, language, timeout) {
+  const response = await fetch('/local-review/' + language, {
+    method:'POST', body:new Blob(samples, {type:'application/octet-stream'}),
+    signal:AbortSignal.timeout(timeout)
+  });
+  if (!response.ok) throw Error('Review unavailable');
+  return (await response.json()).text.trim();
+}
+
 let reviewQueue = Promise.resolve(), pendingReviews = 0;
 function secondOpinion(line, samples, language, original) {
   const note = document.createElement('small');
@@ -367,15 +387,10 @@ function secondOpinion(line, samples, language, original) {
 
 async function requestReview(note, samples, language, original) {
   try {
-    const response = await fetch('/local-review/' + language, {
-      method:'POST', body:new Blob(samples, {type:'application/octet-stream'}),
-      signal:AbortSignal.timeout(15000)
-    });
-    if (!response.ok) throw Error('Review unavailable');
-    const result = await response.json();
+    const text = await localText(samples, language, 15000);
     const normalize = t => t.normalize().toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
-    if (!result.text || normalize(result.text) === normalize(original)) note.remove();
-    else note.textContent = 'Shruti · ' + result.text;
+    if (!text || normalize(text) === normalize(original)) note.remove();
+    else note.textContent = 'Shruti · ' + text;
   } catch {
     note.textContent = 'Local review skipped. Gama caption retained.';
   }
@@ -542,10 +557,22 @@ async function startLive(session, cloud = false) {
   const filtered = !cloud && filterAvailable && el('filter').checked;
   const primary = !cloud && el('engine').value === 'primary';
   const mode = !cloud && !primary && reviewAvailable && el('review').value;
+  const full = mode === 'full';
   const automatic = mode === 'auto';
   const reviewer = !automatic && mode;
   const localAudio = new Map();
-  let reviewStart = 1;
+  let reviewStart = 1, latestFrame = 0, waiting = 0;
+  function takePhrase(result) {
+    const start = filtered ? result.onset : reviewStart;
+    const end = filtered ? result.last : result.frame;
+    const samples = [];
+    if (start > 0 && end >= start && end - start < 375) {
+      for (let i=start; i<=end; i++) samples.push(localAudio.get(i));
+    }
+    reviewStart = result.frame + 1;
+    for (const i of localAudio.keys()) if (i <= result.frame) localAudio.delete(i);
+    return samples.length && samples.every(Boolean) ? samples : null;
+  }
   const language = el('language').value;
   const hybrid = !cloud && !primary && draftsAvailable && el('drafts').checked;
   const route = (primary ? '/primary' : automatic ? '/smart' : '') + (hybrid ? '/hybrid' : '') +
@@ -577,7 +604,7 @@ async function startLive(session, cloud = false) {
         if (context !== session) return;
         stopCaptions();
         el('progress').textContent = 'Timed out waiting for the last caption.';
-      }, cloud ? 15000 : 5000);
+      }, cloud || full ? 15000 : 5000);
     };
     attachInput(session, capture);
     el('progress').textContent = hybrid ? 'Listening · SraVaani + Gama' : 'Listening · Gama';
@@ -634,7 +661,7 @@ async function startLive(session, cloud = false) {
       return;
     }
     if (result.drained) {
-      if (cloud) {
+      if (cloud || full) {
         inputDrained = true;
         completed.then(() => {
           if (context !== session) return;
@@ -673,6 +700,39 @@ async function startLive(session, cloud = false) {
       });
       return;
     }
+    if (full && result.text) latestFrame = result.frame;
+    if (full && result.final) {
+      const audio = takePhrase(result);
+      if (!result.text.trim()) {
+        if (firstOnset === timing.onset) el('draft').textContent = '';
+        return;
+      }
+      const pair = fullPair(language, result, reviewPairs);
+      const samples = pair && waiting < 2 ? audio : null;
+      measure(session, timing, result.text, false);
+      if (!endingCall) el('draft').textContent = result.text;
+      el('progress').textContent = samples ? 'Checking full phrase with Shruti…' : 'Finishing caption…';
+      // Serialize final events only. The socket continues to stream newer drafts.
+      waiting++;
+      completed = completed.then(async () => {
+        if (context !== session) return;
+        const text = samples ? await localText(samples, pair, 5000).catch(() => '') : '';
+        if (context !== session) return;
+        const chosen = text || result.text;
+        measure(session, timing, chosen, true);
+        showFinal(chosen, text && text !== result.text
+          ? {source:'shruti', original:result.text} : result);
+        if (latestFrame === result.frame && !endingCall) {
+          el('draft').textContent = '';
+          if (text) {
+            el('detected').hidden = false;
+            el('detected').textContent = 'Shruti pair · ' + ({ta:'Tamil', ml:'Malayalam', hi:'Hindi'})[pair] + ' + English';
+          } else showLanguages(result);
+          el('progress').textContent = text ? 'Final · Shruti' : 'Final · Gama';
+        }
+      }).finally(() => waiting--);
+      return;
+    }
     if (!endingCall) showLanguages(result);
     measure(session, timing, result.text, result.final);
     el('draft').textContent = result.final || endingCall ? '' : result.text;
@@ -682,17 +742,10 @@ async function startLive(session, cloud = false) {
     }
     if (result.final) {
       const line = showFinal(result.text, result);
-      if (reviewer && line) {
-        const start = filtered ? result.onset : reviewStart;
-        const end = filtered ? result.last : result.frame;
-        if (start > 0 && end >= start && end-start < 375 && localAudio.has(start)) {
-          const samples = [];
-          for (let i=start; i<=end; i++) samples.push(localAudio.get(i));
-          secondOpinion(line, samples, reviewer, result.text);
-        }
+      if (reviewer) {
+        const samples = takePhrase(result);
+        if (line && samples) secondOpinion(line, samples, reviewer, result.text);
       }
-      reviewStart = result.frame + 1;
-      for (const i of localAudio.keys()) if (i <= result.frame) localAudio.delete(i);
     }
     const source = result.source === 'sravaani' ? 'SraVaani' :
       result.source === 'shruti' ? 'Shruti · ' + (result.reviewPair === 'ta' ? 'Tamil' : 'Malayalam') :
@@ -702,7 +755,7 @@ async function startLive(session, cloud = false) {
       ' · ' + source + ' · ' + result.ms + ' ms on server';
   };
   connection.onclose = () => {
-    if (cloud && inputDrained && context === session) return;
+    if ((cloud || full) && inputDrained && context === session) return;
     if (cloud && context !== session) cloudAbort.abort();
     if (context !== session) return;
     if (cloud) cloudAbort.abort();

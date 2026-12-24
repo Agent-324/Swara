@@ -18,14 +18,15 @@ from adapt_ml import load_audio, normalized
 from shruti_review import ROOT
 
 FIRST = STORE.parent / "speed"
-ROUTING = "--routing" in sys.argv
+ACCURACY = "--accuracy" in sys.argv
+ROUTING = "--routing" in sys.argv or ACCURACY
 FINAL = "--final" in sys.argv or ROUTING
 CONFIRM = "--confirm" in sys.argv or FINAL
 DIR = STORE.parent / ("speed-final" if FINAL else "speed-confirm") if CONFIRM else FIRST
 
 
 if ROUTING:
-    DIR = STORE.parent / "routing"
+    DIR = STORE.parent / ("accuracy" if ACCURACY else "routing")
 
 
 def previous():
@@ -34,6 +35,8 @@ def previous():
         prior += json.loads((STORE.parent / "speed-confirm" / "panel.json").read_text())
     if ROUTING:
         prior += json.loads((STORE.parent / "speed-final" / "panel.json").read_text())
+    if ACCURACY:
+        prior += json.loads((STORE.parent / "routing" / "panel.json").read_text())
     return prior
 
 
@@ -49,12 +52,16 @@ def panel(folder):
     if (DIR / "panel.json").exists():
         raise FileExistsError("Use an empty speed panel")
     seen = {r["speaker"] for r in earlier()}
-    rng = random.Random(885 if ROUTING else 884 if FINAL else 883 if CONFIRM else 882)
+    seed = 885 if ROUTING else 884 if FINAL else 883 if CONFIRM else 882
+    rng = random.Random(886 if ACCURACY else seed)
+    count = 20 if ROUTING else 12 if CONFIRM else 40
+    scripts = {"ta": "[஀-௿]", "ml": "[ഀ-ൿ]", "hi": "[ऀ-ॿ]"}
     rows = []
     db = duckdb.connect(config={"threads": 1, "memory_limit": "1500MB"})
     for lang, name, indices in [
         ("ml", "malayalam", [24, 25]),
         ("ta", "tamil", [24, 25] if ROUTING else [0, 1]),
+        *([("hi", "hindi", [0])] if ACCURACY else []),
     ]:
         paths = [next((folder / name).glob(f"train-{i:05}-*.parquet")) for i in indices]
         ds = db.read_parquet(list(map(str, paths)))
@@ -68,12 +75,12 @@ def panel(folder):
         ):
             if sid and dist and sid not in seen:
                 ref = reference(text)
-                if terms(ref) and re.search("[ഀ-ൿ]" if lang == "ml" else "[஀-௿]", ref):
+                if terms(ref) and re.search(scripts[lang], ref):
                     pool.append((sid, dist, ref, fn))
         rng.shuffle(pool)
         picks = {}
         counts = Counter()
-        for i in range(20 if ROUTING else 12 if CONFIRM else 40):
+        for i in range(12 if ACCURACY else count):
             sid, dist, ref, fn = min(
                 (x for x in pool if x[0] not in seen), key=lambda x: counts[x[1]]
             )
