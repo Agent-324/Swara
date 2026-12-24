@@ -22,6 +22,19 @@ def pack(code):
     return ROOT / ("ml-adapted" if code == "ml" and ADAPTED else code)
 
 
+def configure_server(args):
+    """Apply the preferred pack only on normal server startup, never in benchmarks."""
+    if not {"--ml-base", "--ml-adapted", "--ml-encoder"}.intersection(args):
+        folder = ROOT / "ml-encoder"
+        if all((folder / name).is_file() for name in FILES):
+            try:
+                enable_adaptation(encoder=True)
+            except Exception as error:
+                # enable_adaptation resets its flags and cache on validation failure.
+                print("Optional Malayalam encoder unavailable:", type(error).__name__)
+    configure(args)
+
+
 def configure(args):
     global FAST
     decoder, encoder = "--ml-adapted" in args, "--ml-encoder" in args

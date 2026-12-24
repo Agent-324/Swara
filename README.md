@@ -9,14 +9,27 @@ Whisper and IndicConformer are also available as a separate batch mode.
 GPU startup prepares Whisper in the background. CPU mode loads the batch
 model on first use to conserve memory, which can delay that first request.
 
-Use **Test my microphone** or replay a local recording. With Gama, enable
-**Detect quiet speech** before starting if the volume is low or a steady
-fan keeps captions open. The optional detector sends all microphone frames
-to the local process, including silence. It uses the Silero v6 model bundled
-with faster-whisper. It filters pauses and boosts quiet audio. It cannot
-separate overlapping speakers. Leave it off for the original volume detector.
+### Default captions for translation
 
-### Shruti finals with Gama drafts
+On a configured laptop, use **Gama**, **Auto-detect**, **Full phrase** and
+**Detect quiet speech**. These are selected automatically when available.
+If the caller consistently uses a known pair, set **Spoken language** to
+Tamil, Malayalam or Hindi with English. The fixed options under **Shruti
+review** only show a second opinion.
+
+Try **Test my microphone** or replay a recording. Gama streams drafts.
+During a pause Swara starts a local Shruti review. If speech resumes or
+the selected pair changes, the early result is discarded. Gama covers
+uncertain routing and unavailable models. Expand a changed caption to see
+the original. [ASR evaluation and translation handoff](docs/asr-baseline.md).
+
+The Silero detector sends all frames to the local worker, including silence.
+It boosts quiet audio and can bridge a dip in speech confidence for up to
+four 80 ms packets inside an active phrase. Clean silence still closes a
+turn after four packets. It cannot separate overlapping speakers. Disable
+**Detect quiet speech** to use the basic volume detector.
+
+### Alternative Shruti finals with Gama drafts
 
 Choose **Shruti · Gama drafts · local** under **Recognition engine** and
 **Auto-detect** under language. Both local Shruti packs must be installed in
@@ -55,10 +68,10 @@ See the [stability and Malayalam results](docs/stable-captions.md) and the
 An optional [adapted Malayalam decoder](docs/ml-adaptation.md) can be
 enabled with `start.cmd --ml-adapted` after local installation. It recovered
 two more tagged English words on held-out speech but increased overall
-Malayalam word error. The original pack remains the default.
+Malayalam word error. Use `start.cmd --ml-base` to request the original pack.
 
 The separate [Malayalam acoustic encoder experiment](docs/acoustic-encoder.md)
-uses `start.cmd --hybrid --ml-encoder` after local installation. It recovered
+is selected automatically when installed and validated. It recovered
 seven additional tagged English words in 40 held-out Malayalam mixed clips.
 Use one experimental Malayalam pack at a time.
 
@@ -109,8 +122,8 @@ with `detail.text` for future translation and speech generation.
 
 ### Local Tamil and Malayalam review
 
-Choose **Gama**, **Auto-detect**, and **Automatic** under **Shruti review
-for Gama**. This is the default when both packs are available to the live
+Choose **Gama**, **Auto-detect**, and **Fast Auto** under **Shruti review
+for Gama** to prioritize a short pause. This requires both packs in the live
 worker. Gama streams the drafts. During a pause, Swara chooses Tamil–English
 or Malayalam–English for that phrase using the draft and any available audio
 hint. If both Indian scripts appear together, the automatic reviewer abstains.

@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import numpy as np
 
@@ -24,3 +26,24 @@ class ReviewTests(unittest.TestCase):
         model.assert_not_called()
         self.assertIsNone(review.recognize(np.ones(100), "hi"))
         self.assertFalse(review.LOCK.locked())
+
+    @patch("shruti_review.enable_adaptation")
+    def test_server_pack_selection(self, enable):
+        with TemporaryDirectory() as tmp, patch.object(review, "ROOT", Path(tmp)):
+            review.configure_server([])
+            enable.assert_not_called()
+            folder = Path(tmp) / "ml-encoder"
+            folder.mkdir()
+            for name in review.FILES:
+                (folder / name).touch()
+            review.configure_server(["--ml-base"])
+            enable.assert_not_called()
+            review.configure_server([])
+            enable.assert_called_once_with(encoder=True)
+            enable.reset_mock()
+            review.configure_server(["--ml-adapted"])
+            enable.assert_called_once_with(encoder=False)
+            enable.side_effect = ValueError("invalid encoder")
+            review.configure_server([])
+            with self.assertRaises(ValueError):
+                review.configure_server(["--ml-encoder"])

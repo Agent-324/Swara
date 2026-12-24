@@ -82,7 +82,7 @@ label,output,audio{display:block;margin:.75rem 0}
     <label id="previewRow" hidden><input type="checkbox" id="preview"> Show early Gama drafts while Gemini catches up</label>
     <div><meter id="inputLevel" min="-90" max="0" value="-90" aria-label="Input volume in dBFS"></meter><span id="levelText">Waiting for audio</span></div>
   </div>
-  <label id="filterRow" hidden><input type="checkbox" id="filter"> Detect quiet speech and filter steady background noise locally</label>
+  <label id="filterRow" hidden><input type="checkbox" id="filter" checked> Detect quiet speech and filter steady background noise locally</label>
   <label id="draftRow" hidden><input type="checkbox" id="drafts"> Show early SraVaani drafts
     <small>Experimental · Gama takes over as soon as it has text. The first words may change.</small>
   </label>
@@ -151,7 +151,7 @@ async function checkEngine() {
         !!item.value && !installed.includes(item.value);
     }
     if (!engines.loading && !el('review').disabled && !el('review').dataset.chosen) {
-      el('review').value = engines.autoReview ? 'auto' : '';
+      el('review').value = installed.length ? 'full' : engines.autoReview ? 'auto' : '';
     }
     if (!engines.autoReview && el('review').value === 'auto') el('review').value = '';
     updateReviewHelp();
@@ -185,7 +185,7 @@ async function checkEngine() {
 function updateReviewHelp() {
   const mode = el('review').value;
   el('reviewHelp').textContent = mode === 'full'
-    ? 'Gama streams drafts. Choose a pair under Spoken language, or use Auto-detect to follow the script in each phrase. Enable quiet speech detection for soft voices. Shruti takes extra time to finish the caption. Expand it to compare with Gama.'
+    ? 'Gama streams drafts. Choose a pair under Spoken language, or use Auto-detect to follow the script in each phrase. With quiet speech detection on, Shruti starts reviewing during pauses. Expand it to compare with Gama.'
     : mode === 'auto'
       ? 'Chooses Tamil or Malayalam with English per phrase. Shows familiar call words in Latin script and checks uncertain words against Shruti during the pause.'
     : mode ? 'Shows a separate local second opinion after each phrase.' : 'Only Gama and its standard checks are used.';
@@ -350,6 +350,10 @@ function showFinal(text, result) {
   el('lines').append(line);
   if (!recording && el('lines').childElementCount > 6) el('lines').firstChild.remove();
   return line;
+}
+
+function matchesReview(job, result, pair) {
+  return job.pair === pair && job.onset === result.onset && job.last === result.last;
 }
 
 function fullPair(language, result, installed) {
@@ -562,15 +566,18 @@ async function startLive(session, cloud = false) {
   const reviewer = !automatic && mode;
   const localAudio = new Map();
   let reviewStart = 1, latestFrame = 0, waiting = 0;
-  function takePhrase(result) {
+  let earlyReview = null;
+  function takePhrase(result, preview = false) {
     const start = filtered ? result.onset : reviewStart;
     const end = filtered ? result.last : result.frame;
     const samples = [];
     if (start > 0 && end >= start && end - start < 375) {
       for (let i=start; i<=end; i++) samples.push(localAudio.get(i));
     }
-    reviewStart = result.frame + 1;
-    for (const i of localAudio.keys()) if (i <= result.frame) localAudio.delete(i);
+    if (!preview) {
+      reviewStart = result.frame + 1;
+      for (const i of localAudio.keys()) if (i <= result.frame) localAudio.delete(i);
+    }
     return samples.length && samples.every(Boolean) ? samples : null;
   }
   const language = el('language').value;
@@ -612,7 +619,7 @@ async function startLive(session, cloud = false) {
       if (context !== session || connection.readyState !== WebSocket.OPEN) return;
       if (data.drained) return connection.send('drain');
       const packet = new Uint8Array(5121);
-      packet[0] = Number(data.final) | (data.quiet ? 2 : 0);
+      packet[0] = Number(data.final) | (data.quiet ? 2 : 0) | (full && filtered ? 4 : 0);
       packet.set(new Uint8Array(data.samples.buffer), 1);
       times.set(++frame, {lastVoice:data.lastVoice, onset:data.onset});
       times.delete(frame - 400);
@@ -642,6 +649,16 @@ async function startLive(session, cloud = false) {
   connection.onmessage = event => {
     if (context !== session) return;
     const result = JSON.parse(event.data);
+    if (result.pauseReview) {
+      if (!full || !filtered || waiting || earlyReview?.busy) return;
+      const pair = fullPair(language, result, reviewPairs);
+      const samples = pair && takePhrase(result, true);
+      if (!samples) return;
+      const job = {pair, onset:result.onset, last:result.last, busy:true};
+      job.request = localText(samples, pair, 5000).catch(() => '').finally(() => job.busy = false);
+      earlyReview = job;
+      return;
+    }
     if (result.forgotten) {
       el('forget').hidden = true;
       el('learnStatus').textContent = 'Corrections cleared. Earlier captions are unchanged.';
@@ -702,6 +719,8 @@ async function startLive(session, cloud = false) {
     }
     if (full && result.text) latestFrame = result.frame;
     if (full && result.final) {
+      const job = earlyReview;
+      earlyReview = null;
       const audio = takePhrase(result);
       if (!result.text.trim()) {
         if (firstOnset === timing.onset) el('draft').textContent = '';
@@ -716,7 +735,15 @@ async function startLive(session, cloud = false) {
       waiting++;
       completed = completed.then(async () => {
         if (context !== session) return;
-        const text = samples ? await localText(samples, pair, 5000).catch(() => '') : '';
+        // A resumed speaker or a changed language invalidates the speculative result.
+        let text = '';
+        if (samples && job) {
+          const candidate = await job.request;
+          if (matchesReview(job, result, pair)) text = candidate;
+        }
+        if (samples && !text && context === session) {
+          text = await localText(samples, pair, 5000).catch(() => '');
+        }
         if (context !== session) return;
         const chosen = text || result.text;
         measure(session, timing, chosen, true);

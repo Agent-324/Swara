@@ -221,6 +221,14 @@ def run():
                             recheck = checks.submit(indic.opening_hint, np.concatenate(opening[:-1]))
                     # Never delay a caption for a late or failed CPU check.
                     hint = check.result() if check and check.done() and not check.exception() else None
+                    # Bit 2 opts into an early review hint. No extra audio or
+                    # inference on the streaming worker. Never finalize here.
+                    if (packet[0] & 4 and gate and not final and previous
+                            and index - gate.last == 1 and not memory.learned):
+                        socket.send(json.dumps(dict(
+                            pauseReview=True, onset=gate.onset, last=gate.last,
+                            text=previous, languages=written_languages(previous),
+                        )))
                     if specialist:
                         routing_hint = hint
                         if (primary_mode and quiet and not hint and early and early.done()

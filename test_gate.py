@@ -27,6 +27,28 @@ class GateTests(unittest.TestCase):
         self.assertEqual((gate.onset, gate.last), (2, 5))
         self.assertTrue(all(0.001 < audio.max() <= 1 for _, audio, _ in packets))
 
+    def endpoints(self, probabilities, level):
+        gate = Gate(None)
+        values = iter(probabilities)
+        gate.probability = lambda _: next(values)
+        return [i for i in range(1, len(probabilities) + 1)
+                for _, _, final in gate.feed(i, np.full(1280, level, dtype="f"))
+                if final]
+
+    def test_bridge_weak_syllables_without_splitting(self):
+        speech = [.8] + [.04] * 4 + [.9] + [0] * 4
+        self.assertEqual(self.endpoints(speech, .005), [10])
+
+    def test_weak_signal_cannot_open_or_hold_indefinitely(self):
+        self.assertEqual(self.endpoints([.05] * 16, .02), [])
+        self.assertEqual(self.endpoints([.8] + [.05] * 16, .005), [9])
+
+    def test_loud_low_confidence_background_does_not_extend_turn(self):
+        self.assertEqual(self.endpoints([.8] + [.04] * 5, .05), [5])
+
+    def test_silence_still_closes_after_four_packets(self):
+        self.assertEqual(self.endpoints([.8] + [.05] * 5, 0), [5])
+
     def test_flush_during_speech(self):
         gate = Gate(None)
         gate.probability = lambda _: 1

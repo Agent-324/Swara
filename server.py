@@ -92,6 +92,16 @@ def check_english(samples, *, warmup=False):
         decoder.release()
 
 
+def warmup_pairs():
+    # Full phrase uses the HTTP process, separate from the fast WS worker.
+    # Load weights during Gama startup instead of the first speech pause.
+    for code in shruti_review.available():
+        try:
+            shruti_review.load(code)
+        except Exception as error:
+            print("Local review warmup failed:", code, type(error).__name__)
+
+
 def warmup_review():
     silence = np.zeros(16000, dtype=np.float32)
     recognize(silence, "en")
@@ -213,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    shruti_review.configure(sys.argv)
+    shruti_review.configure_server(sys.argv[1:])
     if "--gemini" in sys.argv and not gemini_key:
         from getpass import getpass
         gemini_key = getpass("Gemini API key (blank for local only): ").strip()
@@ -240,6 +250,7 @@ if __name__ == "__main__":
                 args.append("--ml-encoder")
             if gpu and "--hybrid" in sys.argv:
                 args.append("--hybrid")
+            threading.Thread(target=warmup_pairs, daemon=True).start()
             worker = subprocess.Popen([str(runtime), str(ROOT / "live_asr.py"), *args], cwd=ROOT)
         if gpu:
             # Prepare the fallback during streaming startup, outside the HTTP loop.

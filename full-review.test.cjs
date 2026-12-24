@@ -25,3 +25,12 @@ test('Skip empty segments, learned corrections and unsupported pairs', () => {
   assert.equal(pair('ta',{...result,text:' '},installed),null);
   assert.equal(pair('ta',{...result,adapted:[0]},installed),null);
 });
+const matches = runInNewContext('(' + page.slice(page.indexOf('function matchesReview('),
+  page.indexOf('function fullPair(')) + ')');
+test('Reuse only the same acoustic span and pair', () => {
+  const job = {pair:'ta',onset:4,last:31};
+  assert.ok(matches(job,{onset:4,last:31},'ta'));
+  assert.ok(!matches(job,{onset:4,last:32},'ta'));
+  assert.ok(!matches(job,{onset:5,last:31},'ta'));
+  assert.ok(!matches(job,{onset:4,last:31},'ml'));
+});

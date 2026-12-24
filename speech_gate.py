@@ -26,6 +26,7 @@ class Gate:
         self.lead = deque(maxlen=8)
         self.onset = self.last = self.count = 0
         self.gain = 1.0
+        self.strong = 0
 
     def probability(self, samples):
         # Each 32 ms analysis window needs the preceding 64 samples.
@@ -41,10 +42,16 @@ class Gate:
         # Cap gain, back off immediately for loud sounds and avoid clipping.
         gain = min(128.0, 0.15 / max(peak, 1e-5))
         self.gain = min(gain, self.gain * 1.4) if self.count else gain
+        level = float(samples @ samples) / len(samples)
         samples = samples * max(1.0, self.gain)
         probability = self.probability(samples)
         speech = probability >= (0.08 if self.count else 0.18)
         if speech:
+            self.strong = self.last = sequence
+        elif (self.count and sequence - self.strong <= 4
+              and probability >= 0.03 and 1e-7 <= level < 1e-4):
+            # Only bridge soft tails (-70 to -40 dBFS) within a confirmed turn.
+            # A weak tail cannot keep a caption open indefinitely.
             self.last = sequence
         if not self.count:
             if not speech:
