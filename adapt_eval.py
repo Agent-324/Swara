@@ -128,6 +128,9 @@ def live(rows, enabled, *, encoder=False, directory=WORK):
                 id=r["id"],
                 sha=r["sha"],
                 source=info["source"],
+                decision=info["decision"],
+                strong=info.get("strong",False),
+                ready=info["ready"],
                 pair=info["pair"],
                 **{k: m[k] for k in ["text", "first_ms", "stable_ms", "tail_ms"]},
             )

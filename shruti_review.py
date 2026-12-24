@@ -85,7 +85,16 @@ def install_fast_decoder(model, folder):
     model.decoder = ort.InferenceSession(str(folder / "single.onnx"), options, providers=["CPUExecutionProvider"])
 
 
-def recognize(samples, code, stop=None):
+class ScoredText(str):
+    """A normal transcript with its mean greedy token log probability."""
+
+    def __new__(cls, text, confidence):
+        obj = super().__new__(cls, text)
+        obj.confidence = confidence
+        return obj
+
+
+def recognize(samples, code, stop=None, *, scored=False):
     # Bound CPU and memory use across calls. Never queue a backlog of reviews.
     if code not in available() or not LOCK.acquire(blocking=False):
         return None
@@ -95,19 +104,32 @@ def recognize(samples, code, stop=None):
             return ""
         audio = samples * min(128.0, 0.75 / peak)
         model = load(code)
-        if stop is None:
+        if stop is None and not scored:
             return model.transcribe(audio, beams=1)["text"].strip()
         # Keep the cached model immutable. Each pause owns its cancellation flag.
         from copy import copy
         local = copy(model)
 
+        scores = []
+        first = True
+
         def step(*args):
-            if stop.is_set():
+            nonlocal first
+            if stop is not None and stop.is_set():
                 raise InterruptedError
-            return model.step(*args)
+            logits, state = model.step(*args)
+            if scored and not first:
+                # The first step predicts the language tag. Exclude it and EOS.
+                values = logits[0, :model.text]
+                top = values.argmax()
+                if top != model.eos:
+                    scores.append(-float(np.log(np.exp(values-values[top]).sum())))
+            first = False
+            return logits, state
 
         local.step = step
-        return local.transcribe(audio, beams=1)["text"].strip()
+        text = local.transcribe(audio, beams=1)["text"].strip()
+        return ScoredText(text, sum(scores)/len(scores)) if scores else text
     except Exception:
         # An optional model failure must not interrupt the live decoder.
         return None

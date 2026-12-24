@@ -7,7 +7,9 @@ from automatic_review import letters
 from code_mix import NATIVE, written_languages
 
 
-def decision(gama, candidate, pair, *, hint=None, verified=False, corrections=False):
+def decision(
+    gama, candidate, pair, *, hint=None, verified=False, corrections=False, strong=False
+):
     """Give a ready specialist precedence, including when it disagrees on the first word."""
     if verified:
         return "english"
@@ -17,10 +19,12 @@ def decision(gama, candidate, pair, *, hint=None, verified=False, corrections=Fa
         return "no-pair"
     if not candidate or not candidate.strip():
         return "unavailable"
-    if hint and hint[0] in NATIVE and hint[0] != pair:
+    if not strong and hint and hint[0] in NATIVE and hint[0] != pair:
         return "conflict"
     native = set(written_languages(gama)) & NATIVE.keys()
-    if native - {pair}:
+    if native - {pair} and not (
+        strong and len(native) == 1 and not re.search("[ऀ-ॿ]", gama)
+    ):
         return "conflict"
     scripts = set(written_languages(candidate))
     if not scripts or scripts - {pair, "en"}:

@@ -22,6 +22,8 @@ from shruti_primary import decision, protects_drafts
 from stable_caption import refine
 from word_selection import call_spellings, recover_english
 import shruti_review
+from functools import partial
+from routing import LanguageProbe, evidence, prefer_gama
 from code_mix import english_forms, opening_name, repair_script, written_languages
 from sravaani_live import DraftEngine, OpeningDraft
 
@@ -105,7 +107,9 @@ def run():
 
     inference.submit(warmup).result()
     fast = "--fast-shruti" in sys.argv
-    pairs = ReviewPool(shruti_review.recognize, shruti_review.available(), interruptible=fast)
+    probe = LanguageProbe() if "--route-confidence" in sys.argv else None
+    recognize = partial(shruti_review.recognize, scored=probe is not None)
+    pairs = ReviewPool(recognize, shruti_review.available(), interruptible=fast)
     def warm_pairs():
         for lang in sorted(pairs.installed):
             shruti_review.recognize(np.full(8000, .002, dtype=np.float32),lang)
@@ -150,6 +154,7 @@ def run():
         phrase = 0
         previous = ""
         drafts_seen = deque(maxlen=8)
+        probe_job = None
         opening, early, check, recheck = [], None, None, None
         audio, review = [], None
         previous_end = 0
@@ -222,7 +227,8 @@ def run():
                                 and not early.cancelled() and not early.exception()
                                 and not re.search("[஀-௿ഀ-ൿ]", previous)):
                             routing_hint = early.result()
-                        specialist.feed(samples,quiet,final,previous,routing_hint)
+                        specialist.feed(samples,quiet,final,previous,routing_hint,
+                                        measurement=evidence(probe_job) if quiet else None)
                     if final:
                         stream.opening_hint = hint
                     # A complete, timely specialist result can bypass the GPU tail.
@@ -230,9 +236,14 @@ def run():
                     early_final = specialist.result() if final and primary_mode and specialist and quiet else None
                     skip_tail = (early_final and not memory.learned and not recheck
                                  and previous and not english_eligible(previous)
-                                 and decision(previous, early_final, specialist.code, hint=hint) == "shruti"
+                                 and decision(previous, early_final, specialist.code, hint=hint, strong=specialist.strong) == "shruti"
+                                 and (specialist.strong and specialist.code not in written_languages(previous)
+                                      or not prefer_gama(previous, early_final, drafts_seen, evidence(probe_job)))
                                  and (not fast or protects_drafts(previous, early_final, drafts_seen, specialist.code)))
                     text = previous if skip_tail else inference.submit(stream.live_frame, samples, final).result()
+                    if (probe and primary_mode and specialist and lang=="auto" and not final
+                            and not quiet and 16 <= frames <= 80 and frames % 8 == 0):
+                        probe_job = inference.submit(probe.measure, stream)
                     original = text
                     if final and not skip_tail and lang == "auto" and text:
                         if recheck and recheck.done() and not recheck.exception() and frames <= 55:
@@ -277,7 +288,12 @@ def run():
                         ready = bool(alternate)
                         if primary_mode:
                             reason = decision(text, alternate, pair, hint=hint,
-                                              verified=verified, corrections=bool(memory.learned))
+                                              verified=verified, corrections=bool(memory.learned),
+                                              strong=specialist.strong)
+                            if (reason=="shruti" and not skip_tail
+                                    and not (specialist.strong and pair not in written_languages(text))
+                                    and prefer_gama(text, alternate, drafts_seen, evidence(probe_job))):
+                                reason="gama-confidence"
                             if reason == "shruti":
                                 replacement = english_forms(alternate)
                                 guide = english_forms(text)
@@ -340,6 +356,7 @@ def run():
                             languages=languages, language=acoustic or stream.detected, acoustic=acoustic,
                             original=english_forms(base) if base else (original if final and display != original and not verified and not adapted else None),
                             decision=reason,
+                            strongRoute=bool(final and specialist and specialist.strong),
                             skippedTail=bool(skip_tail),
                             beforeStable=before_stable,
                             reviewPair=pair, reviewReady=ready, reviewed=base is not None, fused=fused,
@@ -349,6 +366,7 @@ def run():
                     previous = text
                     if final:
                         drafts_seen.clear()
+                        probe_job = None
                         if specialist:
                             specialist.cancel()
                             specialist = PauseReview(pairs, lang, anticipate=fast and primary_mode)
@@ -382,6 +400,7 @@ def run():
             response.headers["X-ASR-Filter"] = "1" if detector else "0"
             response.headers["X-ASR-Drafts"] = "1" if drafts and drafts.enabled else "0"
             response.headers["X-ASR-Pairs"] = ",".join(sorted(pairs.installed))
+            response.headers["X-ASR-Routing"] = "1" if probe else "0"
             response.headers["X-ASR-Fast"] = "1" if fast else "0"
             response.headers["X-ASR-Primary"] = "1"
             response.headers["X-ASR-ML-Adapted"] = "1" if shruti_review.ADAPTED else "0"

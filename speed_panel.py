@@ -18,15 +18,22 @@ from adapt_ml import load_audio, normalized
 from shruti_review import ROOT
 
 FIRST = STORE.parent / "speed"
-FINAL = "--final" in sys.argv
+ROUTING = "--routing" in sys.argv
+FINAL = "--final" in sys.argv or ROUTING
 CONFIRM = "--confirm" in sys.argv or FINAL
 DIR = STORE.parent / ("speed-final" if FINAL else "speed-confirm") if CONFIRM else FIRST
+
+
+if ROUTING:
+    DIR = STORE.parent / "routing"
 
 
 def previous():
     prior = json.loads((FIRST / "panel.json").read_text()) if CONFIRM else []
     if FINAL:
         prior += json.loads((STORE.parent / "speed-confirm" / "panel.json").read_text())
+    if ROUTING:
+        prior += json.loads((STORE.parent / "speed-final" / "panel.json").read_text())
     return prior
 
 
@@ -42,10 +49,13 @@ def panel(folder):
     if (DIR / "panel.json").exists():
         raise FileExistsError("Use an empty speed panel")
     seen = {r["speaker"] for r in earlier()}
-    rng = random.Random(884 if FINAL else 883 if CONFIRM else 882)
+    rng = random.Random(885 if ROUTING else 884 if FINAL else 883 if CONFIRM else 882)
     rows = []
     db = duckdb.connect(config={"threads": 1, "memory_limit": "1500MB"})
-    for lang, name, indices in [("ml", "malayalam", [24, 25]), ("ta", "tamil", [0, 1])]:
+    for lang, name, indices in [
+        ("ml", "malayalam", [24, 25]),
+        ("ta", "tamil", [24, 25] if ROUTING else [0, 1]),
+    ]:
         paths = [next((folder / name).glob(f"train-{i:05}-*.parquet")) for i in indices]
         ds = db.read_parquet(list(map(str, paths)))
         pool = []
@@ -63,7 +73,7 @@ def panel(folder):
         rng.shuffle(pool)
         picks = {}
         counts = Counter()
-        for i in range(12 if CONFIRM else 40):
+        for i in range(20 if ROUTING else 12 if CONFIRM else 40):
             sid, dist, ref, fn = min(
                 (x for x in pool if x[0] not in seen), key=lambda x: counts[x[1]]
             )
@@ -108,9 +118,14 @@ def stream(mode):
     if mode not in ("before", "after"):
         raise ValueError("Use before or after")
     with urlopen("http://127.0.0.1:8765/engines", timeout=3) as response:
-        if bool(json.load(response).get("fastShruti")) != (mode == "after"):
+        status = json.load(response)
+        if ROUTING and status.get("fastShruti"):
+            raise ValueError("Use the same regular decoder in both runs")
+        if bool(status.get("routeConfidence" if ROUTING else "fastShruti")) != (
+            mode == "after"
+        ):
             raise ValueError("Wrong Shruti decoder")
-    data = [r for r in rows() if int(r["id"][-3:]) < 16]
+    data = [r for r in rows() if ROUTING or int(r["id"][-3:]) < 16]
     out = live(data, False, encoder=True, directory=DIR)
     (DIR / (mode + ".json")).write_text(json.dumps(out))
     print([summarize(t) for t in evaluate(data, out) if t["n"]])
@@ -139,6 +154,60 @@ def paired():
     (DIR / "paired.json").write_text(json.dumps(output))
 
 
+def audit_selection():
+    """Compare confidence vetoes with a direct specialist decode, outside live timing."""
+    from code_mix import english_forms
+    from score_speakers import score
+    from shruti_review import configure, recognize
+    from word_selection import call_spellings
+
+    if not ROUTING:
+        raise ValueError("Use --routing for the selection audit")
+    configure(["--ml-encoder"])
+    data = rows()
+    out = json.loads((DIR / "after.json").read_text())
+    evaluate(data, out)
+    for r, p in zip(data, out):
+        if p["decision"] != "gama-confidence":
+            continue
+        x = load_audio(r, DIR)
+        candidate = recognize(np.pad(x, (0, (-len(x)) % 1280)), p["pair"], scored=True)
+        if not candidate:
+            raise RuntimeError("Missing specialist decode")
+        alternative = score(r, call_spellings(english_forms(candidate)))
+        chosen = score(r, p["text"])
+        print(
+            r["lang"],
+            "WER chosen vs direct",
+            round(chosen["wer"], 3),
+            round(alternative["wer"], 3),
+            "English",
+            chosen["hits"],
+            alternative["hits"],
+        )
+
+
+def regression():
+    """Replay earlier wrong-pair turns separately from fresh speakers."""
+    if not ROUTING:
+        raise ValueError("Use --routing for the routing diagnostic")
+    folder = STORE.parent / "speed-final"
+    prior = json.loads((folder / "panel.json").read_text())
+    before = json.loads((folder / "before.json").read_text())
+    evaluate(prior, before)
+    mistakes = [
+        r for r, p in zip(prior, before) if p["pair"] and p["pair"] != r["lang"]
+    ]
+    if not mistakes:
+        raise ValueError("No prior wrong-pair turns")
+    out = live(mistakes, False, encoder=True, directory=folder)
+    print(
+        "Prior wrong pairs",
+        Counter((r["lang"], p["pair"], p["source"]) for r, p in zip(mistakes, out)),
+    )
+    (DIR / "regression.json").write_text(json.dumps(out))
+
+
 def report():
     panel = rows()
     if not CONFIRM:
@@ -160,11 +229,22 @@ def report():
             "changed",
             sum(r["pair"][0]["text"] != r["pair"][1]["text"] for r in direct.values()),
         )
-    data = [r for r in panel if int(r["id"][-3:]) < 16]
+    data = [r for r in panel if ROUTING or int(r["id"][-3:]) < 16]
     for name in ["before", "after"]:
         out = json.loads((DIR / (name + ".json")).read_text())
         print(name, [summarize(t) for t in evaluate(data, out) if t["n"]])
         print(Counter((r["lang"], p["source"], p["pair"]) for r, p in zip(data, out)))
+        if ROUTING:
+            print(
+                "Correct, wrong, no route",
+                sum(r["lang"] == p["pair"] for r, p in zip(data, out)),
+                sum(
+                    bool(p["pair"]) and r["lang"] != p["pair"]
+                    for r, p in zip(data, out)
+                ),
+                sum(not p["pair"] for p in out),
+            )
+            print("Selection", Counter(p.get("decision", p["source"]) for p in out))
         for key in ("first_ms", "stable_ms", "tail_ms"):
             print(
                 key,
@@ -177,6 +257,10 @@ if __name__ == "__main__":
         panel(Path(sys.argv[2]))
     elif sys.argv[1] == "paired":
         paired()
+    elif sys.argv[1] == "audit":
+        audit_selection()
+    elif sys.argv[1] == "regression":
+        regression()
     elif sys.argv[1] == "report":
         report()
     else:

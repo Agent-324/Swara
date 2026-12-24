@@ -62,6 +62,16 @@ uses `start.cmd --hybrid --ml-encoder` after local installation. It recovered
 seven additional tagged English words in 40 held-out Malayalam mixed clips.
 Use one experimental Malayalam pack at a time.
 
+### Acoustic routing and transcript confidence
+
+The [routing experiment](docs/routing.md) reuses Gama's audio features to
+choose between Tamil and Malayalam, then checks the recognizers' token
+scores before accepting a Shruti final. After local training, run
+`start.cmd --hybrid --ml-encoder --route-confidence`. Choose Shruti with
+automatic language detection. This mode is optional. Routing improved on
+the test speakers, while the confidence checks sometimes rejected a better
+Shruti transcript.
+
 ### Faster Shruti on Windows
 
 The [optional CPU optimization](docs/shruti-speed.md) combines decoder operations

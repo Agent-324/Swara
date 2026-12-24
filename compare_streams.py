@@ -61,6 +61,7 @@ def gama(signal, language, hybrid=False, sources=None, metadata=None, smart=Fals
                     metadata.update(acoustic=data.get("acoustic"), languages=data.get("languages"))
                     if primary:
                         metadata.update(decision=data["decision"],source=data["source"],
+                                        strong=data.get("strongRoute", False),
                                         skipped_tail=data["skippedTail"])
                         if "beforeStable" in data:
                             metadata["before_stable"] = data["beforeStable"]

@@ -175,21 +175,29 @@ class PauseReview:
         self.level = 0.0
         self.speculative = False
         self.speech_end = 0
+        self.strong = False
 
-    def feed(self, samples, quiet, final, draft, hint):
+    def feed(self, samples, quiet, final, draft, hint, *, measurement=None):
         if not quiet:
             self.cancel()
         if len(self.blocks) >= 375:
             return
+        if measurement is not None and quiet and not self.paused:
+            from routing import choose_pair
+            selected, strong = choose_pair(self.language, draft, hint, measurement)
+        else:
+            selected = route(self.language, draft, hint) if quiet and not self.paused else None
+            strong = False
         if self.anticipate and quiet and not self.paused:
             # Revalidate the route with the last Gama draft before accepting a preview.
-            if self.speculative and self.code != route(self.language, draft, hint):
+            if self.speculative and self.code != selected:
                 self.cancel()
             self.speculative = False
             if self.job is not None:
                 self.paused = True
+                self.strong = strong
         if quiet and not self.paused and not final and self.speech_end >= 5:
-            self.code = route(self.language, draft, hint)
+            self.code, self.strong = selected, strong
             self.job = self.pool.submit(self.code, self.blocks[:self.speech_end])
             self.paused = self.job is not None or not self.anticipate
         self.blocks.append(samples)
@@ -212,6 +220,7 @@ class PauseReview:
                 self.job.stop_review.set()
             self.job.cancel()
         self.speculative = False
+        self.strong = False
         self.job = self.code = None
         self.paused = False
 
