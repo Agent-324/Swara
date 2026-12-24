@@ -57,6 +57,11 @@ enabled with `start.cmd --ml-adapted` after local installation. It recovered
 two more tagged English words on held-out speech but increased overall
 Malayalam word error. The original pack remains the default.
 
+The separate [Malayalam acoustic encoder experiment](docs/acoustic-encoder.md)
+uses `start.cmd --hybrid --ml-encoder` after local installation. It recovered
+seven additional tagged English words in 40 held-out Malayalam mixed clips.
+Use one experimental Malayalam pack at a time.
+
 ### Optional early drafts
 
 Run `start.cmd --hybrid` for the experimental local GPU mode. When Gama is ready,

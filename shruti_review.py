@@ -11,24 +11,36 @@ ROOT = Path(__file__).parent / "shruti"
 FILES = ("frontend.onnx", "encoder.onnx", "decoder.onnx", "shruti.json")
 LOCK = Lock()
 ADAPTED = False
+ENCODER = False
 
 
 def pack(code):
+    if code == "ml" and ENCODER:
+        return ROOT / "ml-encoder"
     return ROOT / ("ml-adapted" if code == "ml" and ADAPTED else code)
 
 
-def enable_adaptation():
+def configure(args):
+    decoder, encoder = "--ml-adapted" in args, "--ml-encoder" in args
+    if decoder and encoder:
+        raise ValueError("Choose one Malayalam pack at a time")
+    if decoder or encoder:
+        enable_adaptation(encoder=encoder)
+
+
+def enable_adaptation(*, encoder=False):
     """Opt in at startup only. Validate the local pack before accepting calls."""
-    global ADAPTED
-    if not all((ROOT / "ml-adapted" / name).is_file() for name in FILES):
-        raise FileNotFoundError("Install the adapted Malayalam pack first (see docs/ml-adaptation.md)")
-    ADAPTED = True
+    global ADAPTED, ENCODER
+    folder = ROOT / ("ml-encoder" if encoder else "ml-adapted")
+    if not all((folder / name).is_file() for name in FILES):
+        raise FileNotFoundError(f"Install the local pack first in {folder}")
+    ADAPTED, ENCODER = not encoder, encoder
     load.cache_clear()
     try:
         if load("ml").languages[0] != "ml":
             raise ValueError("Expected a Malayalam Shruti pack")
     except Exception:
-        ADAPTED = False
+        ADAPTED = ENCODER = False
         load.cache_clear()
         raise
 

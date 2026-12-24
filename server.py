@@ -118,6 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             review_pairs = []
             has_primary = False
             ml_adapted = False
+            ml_encoder = False
             try:
                 probe.request("GET", "/ready")
                 response = probe.getresponse()
@@ -128,6 +129,7 @@ class Handler(BaseHTTPRequestHandler):
                 review_pairs = response.getheader("X-ASR-Pairs","").split(",")
                 has_primary = response.getheader("X-ASR-Primary") == "1"
                 ml_adapted = response.getheader("X-ASR-ML-Adapted") == "1"
+                ml_encoder = response.getheader("X-ASR-ML-Encoder") == "1"
             except (OSError, HTTPException):
                 available = False
             finally:
@@ -138,6 +140,7 @@ class Handler(BaseHTTPRequestHandler):
                                      "autoReview": {"ta","ml"}.issubset(review_pairs),
                                      "shrutiPrimary": has_primary and {"ta","ml"}.issubset(review_pairs),
                                      "mlAdapted": ml_adapted,
+                                     "mlEncoder": ml_encoder,
                                      "filtered": filtered, "gemini": bool(gemini_key),
                                      "geminiLive": live_ready.is_set()}).encode(),
                          "application/json")
@@ -205,8 +208,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if "--ml-adapted" in sys.argv:
-        shruti_review.enable_adaptation()
+    shruti_review.configure(sys.argv)
     if "--gemini" in sys.argv and not gemini_key:
         from getpass import getpass
         gemini_key = getpass("Gemini API key (blank for local only): ").strip()
@@ -225,6 +227,8 @@ if __name__ == "__main__":
             args = [] if gpu else ["--cpu"]
             if shruti_review.ADAPTED:
                 args.append("--ml-adapted")
+            if shruti_review.ENCODER:
+                args.append("--ml-encoder")
             if gpu and "--hybrid" in sys.argv:
                 args.append("--hybrid")
             worker = subprocess.Popen([str(runtime), str(ROOT / "live_asr.py"), *args], cwd=ROOT)

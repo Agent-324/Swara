@@ -35,7 +35,7 @@ def summarize(t):
     )
 
 
-def direct(rows, variant):
+def direct(rows, variant, directory=WORK):
     from shruti_onnx import Shruti
 
     models = {
@@ -48,9 +48,9 @@ def direct(rows, variant):
         {
             "id": r["id"],
             "sha": r["sha"],
-            "text": models[r["lang"]].transcribe(normalized(load_audio(r)), beams=1)[
-                "text"
-            ],
+            "text": models[r["lang"]].transcribe(
+                normalized(load_audio(r, directory)), beams=1
+            )["text"],
         }
         for r in rows
     ]
@@ -108,16 +108,18 @@ def select():
         json.dump({"winner": winner, "scores": scores}, f)
 
 
-def live(rows, enabled):
+def live(rows, enabled, *, encoder=False, directory=WORK):
     with urlopen("http://127.0.0.1:8765/engines", timeout=3) as response:
         status = json.load(response)
     if not status["shrutiPrimary"] or status.get("mlAdapted", False) != enabled:
         raise RuntimeError("Wrong live worker or model")
+    if status.get("mlEncoder", False) != encoder:
+        raise RuntimeError("Wrong acoustic encoder")
     if enabled:
         confirm_installation()
     outputs = []
     for r in rows:
-        x = load_audio(r)
+        x = load_audio(r, directory)
         info = {}
         events, _ = gama(x, "auto", primary=True, metadata=info)
         m = metrics(events, "", len(x) / 16000)

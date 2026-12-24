@@ -15,8 +15,8 @@ from shruti_review import FILES, ROOT
 BASE = ROOT / "ml"
 
 
-def load_audio(row):
-    x = audio(WORK / (row["id"] + ".wav"))
+def load_audio(row, directory=WORK):
+    x = audio(directory / (row["id"] + ".wav"))
     if hashlib.sha256((x * 32768).astype("<i2").tobytes()).hexdigest() != row["sha"]:
         raise ValueError("Unexpected recording")
     return x
