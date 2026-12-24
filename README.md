@@ -4,7 +4,8 @@ On the configured Windows laptop, run `start.cmd` and open
 [the local app](http://127.0.0.1:8765/). Use `start.cmd --cpu` to force
 CPU inference. Stop the old server with Ctrl+C before switching modes.
 Wait for **Gama · streaming** and check the CPU or GPU label. The app picks
-Gama when it becomes ready unless you already chose an engine or language.
+Gama when it becomes ready unless you selected an engine or a batch-only native-script option. Choosing a
+language pair during startup keeps that pair when Gama becomes available.
 Whisper and IndicConformer are also available as a separate batch mode.
 GPU startup prepares Whisper in the background. CPU mode loads the batch
 model on first use to conserve memory, which can delay that first request.
@@ -28,6 +29,10 @@ It boosts quiet audio and can bridge a dip in speech confidence for up to
 four 80 ms packets inside an active phrase. Clean silence still closes a
 turn after four packets. It cannot separate overlapping speakers. Disable
 **Detect quiet speech** to use the basic volume detector.
+
+### Translation benchmark
+
+[Local translation tests and setup](translation/README.md) cover code-mixed English, Malayalam, Tamil and Hindi. The benchmark runs separately from the caption service.
 
 ### Alternative Shruti finals with Gama drafts
 

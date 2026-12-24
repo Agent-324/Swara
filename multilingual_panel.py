@@ -90,7 +90,7 @@ def report():
     if not ACCURACY:
         raise ValueError("Use report --accuracy")
     data = rows()
-    for name in ("old", "new", "turbo", "large-v3", "sra6"):
+    for name in ("old", "new", "turbo", "large-v3", "sra6", "sra6-gated"):
         if not (PANEL / (name + ".jsonl")).exists():
             continue
         a = outputs(name)

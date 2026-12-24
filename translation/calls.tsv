@@ -1,0 +1,31 @@
+source	target	current	reference	previous
+ml	en	നാളെ meeting 3 മണിക്ക് അല്ല, 4 മണിക്കാണ്.	Tomorrow's meeting is at 4, not 3.	""
+ml	en	ഞാൻ link അയച്ചിട്ടുണ്ട്, പക്ഷേ ഇപ്പോൾ open ചെയ്യരുത്.	I've sent the link, but don't open it now.	""
+ml	en	നീ എത്തിയാൽ മാത്രം cab book ചെയ്താൽ മതി.	Book the cab only after you arrive.	""
+ml	en	Njan ippo busy aanu, 10 minute kazhinju call cheyyam.	I'm busy now. I'll call in 10 minutes.	""
+ta	en	நாளைக்கு meeting cancel ஆகல, online-ல நடக்கும்.	Tomorrow's meeting hasn't been cancelled. It'll be online.	""
+ta	en	அவங்க payment இன்னும் confirm பண்ணல.	They haven't confirmed the payment yet.	""
+ta	en	ரவி வந்த பிறகு தான் file அனுப்பு.	Send the file only after Ravi arrives.	""
+ta	en	Naan bus miss panniten, 15 minutes late aagum.	I missed the bus. I'll be 15 minutes late.	""
+hi	en	आज का order cancel मत करना, सिर्फ address बदलना है।	Don't cancel today's order. Only the address needs to change.	""
+hi	en	मैंने 150 रुपये भेजे थे, 500 नहीं।	I sent 150 rupees, not 500.	""
+hi	en	अगर signal चला गया तो मुझे वापस call करना।	If the signal drops, call me back.	""
+hi	en	Kal meri train late thi isliye meeting miss ho gayi.	My train was late yesterday, so I missed the meeting.	""
+en	ml	Please don't share my number with anyone.	ദയവായി എന്റെ നമ്പർ ആർക്കും കൊടുക്കരുത്.	""
+en	ml	I'll call you back after the class ends.	ക്ലാസ് കഴിഞ്ഞാൽ ഞാൻ തിരിച്ചു വിളിക്കാം.	""
+en	ta	Did you book two tickets for tomorrow?	நாளைக்கு இரண்டு டிக்கெட் புக் செய்தீர்களா?	""
+en	ta	Wait outside until I call you.	நான் அழைக்கும் வரை வெளியே காத்திருங்கள்.	""
+en	hi	I might be ten minutes late.	शायद मुझे दस मिनट की देर हो जाए।	""
+en	hi	Please send the address again, not the photo.	कृपया पता फिर से भेजें, फोटो नहीं।	""
+ml	ta	ഇന്ന് office ഇല്ല, വീട്ടിൽ നിന്ന് work ചെയ്യാം.	இன்று அலுவலகம் இல்லை, வீட்டிலிருந்து வேலை செய்யலாம்.	""
+ml	hi	ഇപ്പോൾ train കയറണ്ട, അടുത്തത് പിടിക്കാം.	अभी ट्रेन में मत चढ़ो, अगली पकड़ लेंगे।	""
+ta	ml	இப்போ recharge பண்ணாதே, நாளைக்கு பண்ணலாம்.	ഇപ്പോൾ റീചാർജ് ചെയ്യേണ്ട, നാളെ ചെയ്യാം.	""
+ta	hi	இன்னும் 5 minutes இருக்கு, hurry பண்ணாதே.	अभी 5 मिनट बाकी हैं, जल्दी मत करो।	""
+hi	ml	दवाई खाने के बाद ही लेना, पहले नहीं।	ഭക്ഷണം കഴിച്ച ശേഷമേ മരുന്ന് കഴിക്കാവൂ, മുമ്പല്ല.	""
+hi	ta	अगर बारिश हुई तो match कल होगा।	மழை பெய்தால் போட்டி நாளை நடக்கும்.	""
+en	ml	We finally reached the bank.	ഒടുവിൽ ഞങ്ങൾ നദിക്കരയിലെത്തി.	Our boat was stuck in the river.
+en	ml	We finally reached the bank.	ഒടുവിൽ ഞങ്ങൾ ബാങ്കിലെത്തി.	We needed to deposit cash.
+en	ta	I saw a bat.	நான் ஒரு வௌவாலைப் பார்த்தேன்.	We were exploring a dark cave.
+en	ta	I saw a bat.	நான் ஒரு கிரிக்கெட் மட்டையைப் பார்த்தேன்.	We were looking for cricket equipment.
+en	hi	The date is wrong.	तारीख गलत है।	Please check the calendar.
+en	hi	The date is wrong.	खजूर सही नहीं है।	You gave me a different variety of dried fruit.

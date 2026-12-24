@@ -131,8 +131,12 @@ let engineChosen = false, filterAvailable = false, gamaAvailable = false, review
 let draftsAvailable = false, reviewPairs = [];
 let languageChosen = false;
 el('language').addEventListener('change', () => { languageChosen = true; });
-for (const id of ['language','engine']) {
-  el(id).addEventListener('change', () => { engineChosen = true; });
+el('engine').addEventListener('change', () => { engineChosen = true; });
+function applyDefaultEngine() {
+  if (!gamaAvailable || engineChosen || context || el('engine').disabled ||
+      el('language').value.endsWith('-native') || el('engine').value === 'gama') return;
+  el('engine').value = 'gama';
+  el('engine').onchange();
 }
 async function checkEngine() {
   const option = el('engine').querySelector('[value="gama"]');
@@ -173,10 +177,7 @@ async function checkEngine() {
     } else {
       const device = engines.device === 'cpu' ? 'CPU' : 'GPU';
       option.textContent = engines.gama ? 'Gama · streaming · ' + device : 'Gama · unavailable';
-      if (engines.gama && !engineChosen && !context && !el('engine').disabled) {
-        el('engine').value = 'gama';
-        el('engine').onchange();
-      }
+      applyDefaultEngine();
     }
   } catch {
     option.disabled = true;
@@ -288,6 +289,7 @@ function stopCaptions() {
   if (!peer) el('invite').disabled = el('answer').disabled = false;
   context?.close();
   context = null;
+  applyDefaultEngine();
   el('listen').textContent = 'Start captions';
   el('progress').textContent = '';
   el('draft').textContent = '';

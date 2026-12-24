@@ -34,3 +34,27 @@ test('Reuse only the same acoustic span and pair', () => {
   assert.ok(!matches(job,{onset:5,last:31},'ta'));
   assert.ok(!matches(job,{onset:4,last:31},'ml'));
 });
+test('Starting Gama keeps a chosen pair without overriding a manual engine or active session', () => {
+  const fields = {engine:{value:'baseline', onchange(){}}, language:{value:'ml'}};
+  const state = {gamaAvailable:false,engineChosen:false,context:null,el:id=>fields[id]};
+  const apply = runInNewContext('(' + page.slice(page.indexOf('function applyDefaultEngine('),
+    page.indexOf('async function checkEngine(')) + ')',state);
+  apply();
+  assert.equal(fields.engine.value,'baseline');
+  state.gamaAvailable=true;
+  state.context={};
+  apply();
+  assert.equal(fields.engine.value,'baseline');
+  state.context=null;
+  state.engineChosen=true;
+  apply();
+  assert.equal(fields.engine.value,'baseline');
+  state.engineChosen=false;
+  fields.language.value='ml-native';
+  apply();
+  assert.equal(fields.engine.value,'baseline');
+  fields.language.value='ml';
+  apply();
+  assert.equal(fields.engine.value,'gama');
+  assert.equal(fields.language.value,'ml');
+});
