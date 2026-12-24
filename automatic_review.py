@@ -137,7 +137,8 @@ def safe_span(old, new):
 class ReviewPool:
     """Never queue work behind a busy recognizer. Each result belongs to one pause."""
 
-    def __init__(self, recognize, installed):
+    def __init__(self, recognize, installed, *, interruptible=False):
+        self.interruptible = interruptible
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.recognize = recognize
         self.installed = set(installed) & NATIVE.keys()
@@ -147,7 +148,13 @@ class ReviewPool:
         if code not in self.installed or not self.slot.acquire(blocking=False):
             return None
         try:
-            job = self.executor.submit(self.recognize, np.concatenate(blocks), code)
+            args = (np.concatenate(blocks), code)
+            if self.interruptible:
+                stop = threading.Event()
+                job = self.executor.submit(self.recognize, *args, stop)
+                job.stop_review = stop
+            else:
+                job = self.executor.submit(self.recognize, *args)
         except (RuntimeError, ValueError, TypeError, MemoryError):
             self.slot.release()
             return None
@@ -158,31 +165,57 @@ class ReviewPool:
 class PauseReview:
     """Use the existing silence window. Never hold a final for the second pass."""
 
-    def __init__(self, pool, language):
+    def __init__(self, pool, language, *, anticipate=False):
+        self.anticipate = anticipate
         self.pool = pool
         self.language = language
         self.blocks = []
         self.code = self.job = None
         self.paused = False
+        self.level = 0.0
+        self.speculative = False
+        self.speech_end = 0
 
     def feed(self, samples, quiet, final, draft, hint):
         if not quiet:
             self.cancel()
         if len(self.blocks) >= 375:
             return
-        if quiet and not self.paused and not final and len(self.blocks) >= 5:
-            self.paused = True
+        if self.anticipate and quiet and not self.paused:
+            # Revalidate the route with the last Gama draft before accepting a preview.
+            if self.speculative and self.code != route(self.language, draft, hint):
+                self.cancel()
+            self.speculative = False
+            if self.job is not None:
+                self.paused = True
+        if quiet and not self.paused and not final and self.speech_end >= 5:
             self.code = route(self.language, draft, hint)
-            self.job = self.pool.submit(self.code, self.blocks)
+            self.job = self.pool.submit(self.code, self.blocks[:self.speech_end])
+            self.paused = self.job is not None or not self.anticipate
         self.blocks.append(samples)
+        if not quiet:
+            self.speech_end = len(self.blocks)
+        if self.anticipate and not quiet and not final:
+            self.level = max(self.level * 0.97, float(np.max(np.abs(samples))))
+            # Capture the entire packet, including any final consonant. Another
+            # speech packet always invalidates this job, even if it finished.
+            if (len(self.blocks) >= 5 and self.level > 0.001 and
+                    np.max(np.abs(samples[-240:])) < self.level * 0.035):
+                self.code = route(self.language, draft, hint)
+                if self.code:
+                    self.job = self.pool.submit(self.code, self.blocks)
+                    self.speculative = self.job is not None
 
     def cancel(self):
         if self.job is not None:
+            if hasattr(self.job, "stop_review"):
+                self.job.stop_review.set()
             self.job.cancel()
+        self.speculative = False
         self.job = self.code = None
         self.paused = False
 
     def result(self):
-        if self.job is None or not self.job.done() or self.job.cancelled() or self.job.exception():
+        if self.speculative or self.job is None or not self.job.done() or self.job.cancelled() or self.job.exception():
             return None
         return self.job.result()

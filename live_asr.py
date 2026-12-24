@@ -18,7 +18,7 @@ from indic_asr import IndicRecognizer
 from speech_gate import Gate, load_detector
 from call_memory import CallMemory
 from automatic_review import PauseReview, ReviewPool, combine
-from shruti_primary import decision
+from shruti_primary import decision, protects_drafts
 from stable_caption import refine
 from word_selection import call_spellings, recover_english
 import shruti_review
@@ -104,7 +104,8 @@ def run():
         stream.word_vectors()
 
     inference.submit(warmup).result()
-    pairs = ReviewPool(shruti_review.recognize, shruti_review.available())
+    fast = "--fast-shruti" in sys.argv
+    pairs = ReviewPool(shruti_review.recognize, shruti_review.available(), interruptible=fast)
     def warm_pairs():
         for lang in sorted(pairs.installed):
             shruti_review.recognize(np.full(8000, .002, dtype=np.float32),lang)
@@ -141,7 +142,7 @@ def run():
             socket.close(1008, "Unknown language")
             return
         smart = smart and lang in ("auto", "ta", "ml") and bool(pairs.installed)
-        specialist = PauseReview(pairs, lang) if smart else None
+        specialist = PauseReview(pairs, lang, anticipate=fast and primary_mode) if smart else None
         stream = inference.submit(Stream, model, lang, chunk=chunk).result()
         preview = OpeningDraft(drafts, lang) if hybrid else None
         frames = 0
@@ -229,7 +230,8 @@ def run():
                     early_final = specialist.result() if final and primary_mode and specialist and quiet else None
                     skip_tail = (early_final and not memory.learned and not recheck
                                  and previous and not english_eligible(previous)
-                                 and decision(previous, early_final, specialist.code, hint=hint) == "shruti")
+                                 and decision(previous, early_final, specialist.code, hint=hint) == "shruti"
+                                 and (not fast or protects_drafts(previous, early_final, drafts_seen, specialist.code)))
                     text = previous if skip_tail else inference.submit(stream.live_frame, samples, final).result()
                     original = text
                     if final and not skip_tail and lang == "auto" and text:
@@ -283,10 +285,14 @@ def run():
                                 if adjusted != replacement:
                                     before_stable = call_spellings(replacement)
                                     replacement = adjusted
-                                if replacement != guide:
-                                    base = text
-                                text, source = replacement, "shruti"
-                                stream.detected = pair
+                                if fast and not protects_drafts(guide, replacement, drafts_seen, pair):
+                                    reason = "protected-draft"
+                                    before_stable = None
+                                else:
+                                    if replacement != guide:
+                                        base = text
+                                    text, source = replacement, "shruti"
+                                    stream.detected = pair
                         elif alternate and text and not verified and not memory.learned:
                             # Overlap the text alignment with the existing GPU word lookup.
                             if lang == "auto":
@@ -345,7 +351,7 @@ def run():
                         drafts_seen.clear()
                         if specialist:
                             specialist.cancel()
-                            specialist = PauseReview(pairs, lang)
+                            specialist = PauseReview(pairs, lang, anticipate=fast and primary_mode)
                         if review:
                             review.cancel()
                         audio, review = [], None
@@ -376,6 +382,7 @@ def run():
             response.headers["X-ASR-Filter"] = "1" if detector else "0"
             response.headers["X-ASR-Drafts"] = "1" if drafts and drafts.enabled else "0"
             response.headers["X-ASR-Pairs"] = ",".join(sorted(pairs.installed))
+            response.headers["X-ASR-Fast"] = "1" if fast else "0"
             response.headers["X-ASR-Primary"] = "1"
             response.headers["X-ASR-ML-Adapted"] = "1" if shruti_review.ADAPTED else "0"
             response.headers["X-ASR-ML-Encoder"] = "1" if shruti_review.ENCODER else "0"

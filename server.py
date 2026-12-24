@@ -118,6 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             review_pairs = []
             has_primary = False
             ml_adapted = False
+            fast_shruti = False
             ml_encoder = False
             try:
                 probe.request("GET", "/ready")
@@ -129,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
                 review_pairs = response.getheader("X-ASR-Pairs","").split(",")
                 has_primary = response.getheader("X-ASR-Primary") == "1"
                 ml_adapted = response.getheader("X-ASR-ML-Adapted") == "1"
+                fast_shruti = response.getheader("X-ASR-Fast") == "1"
                 ml_encoder = response.getheader("X-ASR-ML-Encoder") == "1"
             except (OSError, HTTPException):
                 available = False
@@ -140,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                                      "autoReview": {"ta","ml"}.issubset(review_pairs),
                                      "shrutiPrimary": has_primary and {"ta","ml"}.issubset(review_pairs),
                                      "mlAdapted": ml_adapted,
-                                     "mlEncoder": ml_encoder,
+                                     "mlEncoder": ml_encoder, "fastShruti": fast_shruti,
                                      "filtered": filtered, "gemini": bool(gemini_key),
                                      "geminiLive": live_ready.is_set()}).encode(),
                          "application/json")
@@ -225,6 +227,8 @@ if __name__ == "__main__":
         runtime = ROOT / ".gama-env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         if runtime.exists() and (ROOT / "gama/model.nemo").exists():
             args = [] if gpu else ["--cpu"]
+            if "--fast-shruti" in sys.argv:
+                args.append("--fast-shruti")
             if shruti_review.ADAPTED:
                 args.append("--ml-adapted")
             if shruti_review.ENCODER:

@@ -1,4 +1,5 @@
 """Optional offline, per-language second opinion. Never downloads at runtime."""
+import hashlib
 from importlib.util import find_spec
 from functools import lru_cache
 from pathlib import Path
@@ -12,6 +13,7 @@ FILES = ("frontend.onnx", "encoder.onnx", "decoder.onnx", "shruti.json")
 LOCK = Lock()
 ADAPTED = False
 ENCODER = False
+FAST = False
 
 
 def pack(code):
@@ -21,11 +23,17 @@ def pack(code):
 
 
 def configure(args):
+    global FAST
     decoder, encoder = "--ml-adapted" in args, "--ml-encoder" in args
     if decoder and encoder:
         raise ValueError("Choose one Malayalam pack at a time")
+    FAST = "--fast-shruti" in args
     if decoder or encoder:
         enable_adaptation(encoder=encoder)
+    if FAST:
+        # Validate both language packs before advertising the fast path.
+        for code in ("ta", "ml"):
+            load(code)
 
 
 def enable_adaptation(*, encoder=False):
@@ -52,13 +60,32 @@ def available():
             if all((pack(code) / name).is_file() for name in FILES)]
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def load(code):
     from shruti_onnx import Shruti
-    return Shruti(pack(code), threads=2)
+    folder = pack(code)
+    model = Shruti(folder, threads=2)
+    if code in ("ml","ta") and FAST:
+        install_fast_decoder(model, folder)
+    return model
 
 
-def recognize(samples, code):
+def install_fast_decoder(model, folder):
+    import onnxruntime as ort
+    if ort.__version__ != "1.32.0":
+        raise RuntimeError("Rebuild the mixer for the installed ONNX Runtime")
+    if (folder / "single.sha256").read_text() != hashlib.sha256((folder / "decoder.onnx").read_bytes()).hexdigest():
+        raise ValueError("Rebuild the single-step graph for this pack")
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.log_severity_level = 3
+    options.register_custom_ops_library(str(ROOT / "mix.dll"))
+    for name in ("batch", "new"):
+        options.add_free_dimension_override_by_name(name, 1)
+    model.decoder = ort.InferenceSession(str(folder / "single.onnx"), options, providers=["CPUExecutionProvider"])
+
+
+def recognize(samples, code, stop=None):
     # Bound CPU and memory use across calls. Never queue a backlog of reviews.
     if code not in available() or not LOCK.acquire(blocking=False):
         return None
@@ -67,7 +94,20 @@ def recognize(samples, code):
         if peak < 1e-5:
             return ""
         audio = samples * min(128.0, 0.75 / peak)
-        return load(code).transcribe(audio, beams=1)["text"].strip()
+        model = load(code)
+        if stop is None:
+            return model.transcribe(audio, beams=1)["text"].strip()
+        # Keep the cached model immutable. Each pause owns its cancellation flag.
+        from copy import copy
+        local = copy(model)
+
+        def step(*args):
+            if stop.is_set():
+                raise InterruptedError
+            return model.step(*args)
+
+        local.step = step
+        return local.transcribe(audio, beams=1)["text"].strip()
     except Exception:
         # An optional model failure must not interrupt the live decoder.
         return None

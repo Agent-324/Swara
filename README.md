@@ -62,6 +62,14 @@ uses `start.cmd --hybrid --ml-encoder` after local installation. It recovered
 seven additional tagged English words in 40 held-out Malayalam mixed clips.
 Use one experimental Malayalam pack at a time.
 
+### Faster Shruti on Windows
+
+The [optional CPU optimization](docs/shruti-speed.md) combines decoder operations
+and starts reviewing a possible pause before it is confirmed. After building
+the local library, add `--fast-shruti` to the existing start command. The
+original decoder remains the default. The experimental mode increased live
+word error on the held-out speakers despite faster processing.
+
 ### Optional early drafts
 
 Run `start.cmd --hybrid` for the experimental local GPU mode. When Gama is ready,

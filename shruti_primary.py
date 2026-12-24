@@ -1,6 +1,7 @@
 """Choose the source of a final caption. This decision never runs another model."""
 
 import re
+from collections import Counter
 
 from automatic_review import letters
 from code_mix import NATIVE, written_languages
@@ -34,3 +35,16 @@ def decision(gama, candidate, pair, *, hint=None, verified=False, corrections=Fa
     if any(len(set(tokens[i : i + 5])) == 1 for i in range(len(tokens) - 4)):
         return "repetition"
     return "shruti"
+
+
+def protects_drafts(gama, candidate, drafts, pair):
+    """Avoid dropping English switches corroborated by both recent Malayalam drafts."""
+    if pair != "ml" or len(drafts) < 2:
+        return True
+
+    def english(text):
+        return Counter(re.findall("[a-z]{2,}", text.casefold()))
+
+    recent = list(drafts)[-2:]
+    supported = english(gama) & english(recent[0]) & english(recent[1])
+    return not (supported - english(candidate))
