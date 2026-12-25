@@ -32,7 +32,7 @@ turn after four packets. It cannot separate overlapping speakers. Disable
 
 ### Translation benchmark
 
-[Local translation tests and setup](translation/README.md) cover code-mixed English, Malayalam, Tamil and Hindi. The benchmark runs separately from the caption service.
+[Local translation tests and setup](translation/README.md) cover code-mixed English, Malayalam, Tamil and Hindi. The benchmark runs separately from the caption service. See [online versus local results](docs/cloud-benchmark.md) for the optional synthetic speech, translation and caption replay tests.
 
 ### Alternative Shruti finals with Gama drafts
 
