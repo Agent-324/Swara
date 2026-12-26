@@ -4,7 +4,7 @@ Use Gama drafts, automatic language detection, the quiet speech detector and ful
 
 ## Translation interface
 
-Subscribe once to the document's `speech-final` event. Queue `event.detail.text` in order and keep its Unicode scripts intact. A single utterance can contain two languages, and a single recording can contain multiple final captions. The optional `detail.original` is for comparison only. Drafts, pause hints and second opinions must never generate additional translations. Stop or drain pending translations when the call ends.
+Swara displays the original `speech-final` text and requests a [local translation](live-translation.md) for that line. Subscribe to `translation-final` for translated text. A single utterance can contain two languages, and a single recording can contain multiple final captions. The optional `detail.original` is for comparison only. Pause hints can start background work, but only confirmed text produces a visible translation. Stop or drain pending translations when the call ends.
 
 For an initial translation evaluation, translate the reference transcript and the ASR final separately. Score changes in meaning, particularly names, numbers, negation and English terms. This separates translation errors from words already lost during recognition.
 

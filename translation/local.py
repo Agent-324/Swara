@@ -97,16 +97,20 @@ class Indic:
 
 
 class Bodhan:
-    def __init__(self, direct=False):
+    def __init__(self, direct=False, timeout=45):
+        self.timeout = timeout
         self.direct = direct
 
     def translate(self, text, source, target):
         if not self.direct and "en" not in (source, target):
             return self.translate(self.translate(text, source, "en"), "en", target)
+        return self.complete(text, target)
+
+    def complete(self, text, target, prefix=""):
         content = f"Translate the following text into {NAMES[target]}:\n\n{text}"
         body = {
             # Render the model card's single-turn prompt. llama.cpp adds BOS.
-            "prompt": f"<|turn>user\n{content}<turn|>\n<|turn>model\n",
+            "prompt": f"<|turn>user\n{content}<turn|>\n<|turn>model\n{prefix}",
             "stop": ["<turn|>"],
             "temperature": 0,
             "n_predict": 96,
@@ -117,8 +121,15 @@ class Bodhan:
             data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json"},
         )
-        with urlopen(req, timeout=45) as response:
-            return json.load(response)["content"].strip()
+        with urlopen(req, timeout=self.timeout) as response:
+            reply = json.load(response)
+        if (
+            reply.get("truncated")
+            or reply.get("stop_type") == "limit"
+            or reply.get("stopped_limit")
+        ):
+            raise ValueError("Incomplete translation")
+        return reply["content"].strip()
 
 
 def translate(model, text, source, target, previous=""):

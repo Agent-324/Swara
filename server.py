@@ -19,6 +19,7 @@ from faster_whisper.tokenizer import Tokenizer
 from indic_asr import IndicRecognizer
 import gemini_asr
 import shruti_review
+from translation.live import LocalTranslation
 
 ROOT = Path(__file__).resolve().parent
 gemini_key = os.environ.pop("GEMINI_API_KEY", "").strip()
@@ -159,6 +160,10 @@ class Handler(BaseHTTPRequestHandler):
                                      "filtered": filtered, "gemini": bool(gemini_key),
                                      "geminiLive": live_ready.is_set()}).encode(),
                          "application/json")
+        elif self.path == "/translation":
+            self.respond(json.dumps({"state": translator.state}).encode(), "application/json")
+        elif self.path == "/live-translation.js":
+            self.respond((ROOT / "live-translation.js").read_bytes(), "text/javascript")
         elif self.path == "/capture.js":
             self.respond((ROOT / "capture.js").read_bytes(), "text/javascript")
         elif self.path == "/live-capture.js":
@@ -166,7 +171,24 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def translate_turn(self):
+        if self.headers.get("Origin") not in ("http://127.0.0.1:8765", "http://localhost:8765"):
+            return self.send_error(403)
+        if self.headers.get_content_type() != "application/json":
+            return self.send_error(415)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 16384:
+                return self.send_error(400)
+            body = json.loads(self.rfile.read(size))
+        except (ValueError, RecursionError):
+            return self.send_error(400)
+        status, result = translator.translate(body)
+        self.respond(json.dumps(result).encode(), "application/json", status)
+
     def do_POST(self):
+        if self.path == "/translate":
+            return self.translate_turn()
         local_review = self.path.startswith("/local-review/")
         cloud = self.path.startswith("/gemini-caption/")
         prefix = "/local-review/" if local_review else "/gemini-caption/" if cloud else "/caption/"
@@ -229,6 +251,7 @@ if __name__ == "__main__":
         gemini_key = getpass("Gemini API key (blank for local only): ").strip()
     http = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
     worker = None
+    translator = LocalTranslation()
     live_ready = threading.Event()
     if gemini_key:
         try:
@@ -255,11 +278,14 @@ if __name__ == "__main__":
         if gpu:
             # Prepare the fallback during streaming startup, outside the HTTP loop.
             threading.Thread(target=warmup_review, daemon=True).start()
+        if "--no-translation" not in sys.argv:
+            translator.start(gpu)
         http.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         http.server_close()
+        translator.close()
         if worker is not None and worker.poll() is None:
             worker.terminate()
             worker.wait()

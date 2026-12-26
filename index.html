@@ -23,6 +23,8 @@ button:disabled{opacity:.5}
 #liveOptions label{margin:.35rem 0}
 #levelText,#detected,#liveOptions small{font-size:.86rem;color:#425764}
 #inputLevel{width:min(12rem,42%);margin-right:.6rem}
+.translation{display:block;color:#075f55;border-left:3px solid #9bcac0;padding-left:.65rem;margin:.2rem 0}
+#mtStatus{font-size:.85rem;color:#425764}
 #lines details{font-size:.85rem;margin:0;padding:.5rem;border-radius:6px}
 .word{font:inherit;border:0;background:none;color:inherit;padding:0;margin:0;text-decoration:underline dotted #91aaa7;text-underline-offset:.22em}
 .word:hover,.word:focus,.adapted{background:#d8f3e9;color:#104f47}
@@ -73,6 +75,16 @@ label,output,audio{display:block;margin:.75rem 0}
       <option value="hi-native">Hindi · native script</option>
     </select>
   </label>
+  <label>Translate into
+    <select id="target" disabled>
+      <option value="">Off</option>
+      <option value="en" selected>English</option>
+      <option value="ml">Malayalam</option>
+      <option value="ta">Tamil</option>
+      <option value="hi">Hindi</option>
+    </select>
+    <small id="mtStatus">Checking Bodhan…</small>
+  </label>
   </div>
   <p id="cloudNote" hidden>Gemini sends completed speech phrases to Google. API charges may apply.</p>
   <div id="liveOptions" hidden>
@@ -109,6 +121,7 @@ label,output,audio{display:block;margin:.75rem 0}
   <div id="timing">
     <span>First text after speech starts<b id="firstText">—</b></span>
     <span>Final text after speech ends<b id="finalText">—</b></span>
+    <span id="mtTiming" hidden>Translation after speech ends<b id="translatedTime">—</b></span>
   </div>
   <div id="lines" aria-live="polite"></div>
   <div id="draft" style="color:#536b72;font-style:italic"></div>
@@ -125,8 +138,42 @@ label,output,audio{display:block;margin:.75rem 0}
     </form>
   </dialog>
 </section>
+<script src="live-translation.js"></script>
 <script>
 const el = id => document.getElementById(id);
+const translation = new LiveTranslation(async body => {
+  const response = await fetch('/translate', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body), signal:AbortSignal.timeout(9000)});
+  if (!response.ok) throw Error('Translation unavailable');
+  return response.json();
+}, detail => {
+  if (detail.latest) el('translatedTime').textContent = detail.tail == null ? '—' : detail.tail + ' ms';
+  document.dispatchEvent(new CustomEvent('translation-final', {detail}));
+});
+function resetTranslation() {
+  const target = el('target').disabled ? '' : el('target').value;
+  translation.reset(target);
+  el('mtTiming').hidden = !target;
+  el('translatedTime').textContent = '—';
+}
+el('target').onchange = resetTranslation;
+async function checkTranslation() {
+  try {
+    const {state} = await (await fetch('/translation')).json();
+    if (state === 'loading') {
+      el('mtStatus').textContent = 'Loading local Bodhan…';
+      setTimeout(checkTranslation, 1000);
+      return;
+    }
+    el('target').disabled = state !== 'ready';
+    if (state !== 'ready') el('target').value = '';
+    el('mtStatus').textContent = state === 'ready' ? 'Bodhan · on this device' :
+      state === 'missing' ? 'Local model not installed or disabled' : 'Bodhan unavailable';
+    resetTranslation();
+  } catch {
+    el('mtStatus').textContent = 'Local translation offline';
+  }
+}
 let engineChosen = false, filterAvailable = false, gamaAvailable = false, reviewAvailable = false;
 let draftsAvailable = false, reviewPairs = [];
 let languageChosen = false;
@@ -186,7 +233,7 @@ async function checkEngine() {
 function updateReviewHelp() {
   const mode = el('review').value;
   el('reviewHelp').textContent = mode === 'full'
-    ? 'Gama streams drafts. Choose a pair under Spoken language, or use Auto-detect to follow the script in each phrase. With quiet speech detection on, Shruti starts reviewing during pauses. Expand it to compare with Gama.'
+    ? 'If you know the language, choose its English pair under Spoken language to avoid routing mistakes. Auto-detect follows script changes. With quiet speech detection on, Shruti reviews during pauses. Expand a changed caption to see Gama’s draft.'
     : mode === 'auto'
       ? 'Chooses Tamil or Malayalam with English per phrase. Shows familiar call words in Latin script and checks uncertain words against Shruti during the pause.'
     : mode ? 'Shows a separate local second opinion after each phrase.' : 'Only Gama and its standard checks are used.';
@@ -194,6 +241,7 @@ function updateReviewHelp() {
 el('review').onchange = () => { el('review').dataset.chosen = 'yes'; updateReviewHelp(); };
 if (location.protocol !== 'file:') {
   checkEngine();
+  checkTranslation();
   el('engine').addEventListener('focus', checkEngine);
 }
 el('main').append(el('captions'));
@@ -313,7 +361,8 @@ el('correctForm').onsubmit = event => {
 el('forget').onclick = () => {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({action:'forget'}));
 };
-function showFinal(text, result) {
+function showFinal(text, result, lastVoice, early) {
+  const end = lastVoice == null ? null : performance.now() - (context.currentTime - lastVoice) * 1000;
   if (!text) return;
   const detail = result?.original ? {text, original:result.original, recovered:true} : {text};
   document.dispatchEvent(new CustomEvent('speech-final', {detail}));
@@ -350,6 +399,8 @@ function showFinal(text, result) {
     line.append(note);
   }
   el('lines').append(line);
+  el('translatedTime').textContent = '—';
+  void translation.finish(line, text, end, early);
   if (!recording && el('lines').childElementCount > 6) el('lines').firstChild.remove();
   return line;
 }
@@ -544,7 +595,7 @@ async function startGeminiLive(session) {
       // Don't present a simultaneous audio packet as a 0 ms endpoint.
       if (lastVoice === null || session.currentTime - lastVoice < 0.08) el('finalText').textContent = '—';
       lastFinal = session.currentTime;
-      showFinal(result.text, result);
+      showFinal(result.text, result, lastVoice);
       onset = lastVoice = null;
     }
     if (!closing) el('progress').textContent =
@@ -658,6 +709,10 @@ async function startLive(session, cloud = false) {
       if (!samples) return;
       const job = {pair, onset:result.onset, last:result.last, busy:true};
       job.request = localText(samples, pair, 5000).catch(() => '').finally(() => job.busy = false);
+      job.request.then(text => {
+        if (text && earlyReview === job && context === session && !endingCall)
+          job.translation = translation.prepare(text);
+      });
       earlyReview = job;
       return;
     }
@@ -672,6 +727,12 @@ async function startLive(session, cloud = false) {
           const end = edit.button.textContent.match(/[.,?!।]+$/u)?.[0] || '';
           edit.button.textContent = edit.replacement + end;
           edit.button.classList.add('adapted');
+          const line = edit.button.closest('p');
+          if (line?.turn?.generation === translation.generation) {
+            const copy = line.cloneNode(true);
+            copy.querySelectorAll('details,.translation').forEach(node => node.remove());
+            void translation.finish(line, copy.textContent, null, null, true);
+          }
           el('forget').hidden = false;
         }
           el('learnStatus').textContent = result.correction ? 'Correction saved for this session.' : 'That caption has expired.';
@@ -713,7 +774,7 @@ async function startLive(session, cloud = false) {
         if (context !== session) return;
         const text = verified?.text || result.text;
         measure(session, timing, text, true);
-        showFinal(text);
+        showFinal(text, null, timing.lastVoice);
         if (firstOnset === timing.onset) el('draft').textContent = '';
         el('progress').textContent = verified ? 'Final · Gemini Transcribe 1' : 'Final · local Gama fallback';
       });
@@ -750,7 +811,7 @@ async function startLive(session, cloud = false) {
         const chosen = text || result.text;
         measure(session, timing, chosen, true);
         showFinal(chosen, text && text !== result.text
-          ? {source:'shruti', original:result.text} : result);
+          ? {source:'shruti', original:result.text} : result, timing.lastVoice, job?.translation);
         if (latestFrame === result.frame && !endingCall) {
           el('draft').textContent = '';
           if (text) {
@@ -770,7 +831,7 @@ async function startLive(session, cloud = false) {
       el('learnStatus').textContent = 'Draft adjusted using repeated pronunciations in this session.';
     }
     if (result.final) {
-      const line = showFinal(result.text, result);
+      const line = showFinal(result.text, result, timing.lastVoice);
       if (reviewer) {
         const samples = takePhrase(result);
         if (line && samples) secondOpinion(line, samples, reviewer, result.text);
@@ -798,6 +859,7 @@ el('clip').onchange = () => { el('replay').disabled = !el('clip').files.length; 
 el('replay').onclick = () => startCaptions(true, el('clip').files[0]);
 async function startCaptions(testing, file) {
   if (context) return drainLive ? drainLive() : stopCaptions();
+  resetTranslation();
   const session = context = new AudioContext({sampleRate:16000});
   el('detected').hidden = true;
   firstOnset = null;
@@ -897,7 +959,7 @@ async function startCaptions(testing, file) {
           ' · ' + lag + ' ms since last speech · ' + result.ms + ' ms on server · ' +
           result.engine + ' (' + result.device + ')';
         el('draft').textContent = item.final ? '' : result.text;
-        if (item.final) showFinal(result.text);
+        if (item.final) showFinal(result.text, null, item.lastVoice);
       } catch (error) {
         if (context === session) {
           stopCaptions();
@@ -916,6 +978,7 @@ async function startCaptions(testing, file) {
   }
 };
 function reset(flush = false) {
+  resetTranslation();
   if (flush === true && drainLive) {
     endingCall = true;
     drainLive();

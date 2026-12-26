@@ -30,6 +30,14 @@ four 80 ms packets inside an active phrase. Clean silence still closes a
 turn after four packets. It cannot separate overlapping speakers. Disable
 **Detect quiet speech** to use the basic volume detector.
 
+### Live offline translation
+
+When the [Bodhan Q4_K_M pack and llama.cpp runtime](translation/README.md#reproduction) are installed, start Swara as usual. Wait for **Bodhan · on this device** and choose **Translate into**. English is the initial target. Malayalam, Tamil, Hindi and Off are available. The original caption appears first and its translation follows underneath. Each listener chooses their own target. This adds text translation to microphone tests, recordings and incoming call audio. It does not synthesize or send translated speech.
+
+If you know which Indian language is being mixed with English, choose that pair under **Spoken language**. Use **Auto-detect** when the language can switch between phrases. Watch the third timing field for the delay from the end of speech to translated text.
+
+Use `start.cmd --no-translation` to skip loading the translator and free GPU memory. Choosing **Off** in the browser just stops new requests. Missing model files leave ASR available. [Live measurements, limitations and test commands](docs/live-translation.md).
+
 ### Translation benchmark
 
 [Local translation tests and setup](translation/README.md) cover code-mixed English, Malayalam, Tamil and Hindi. The benchmark runs separately from the caption service. See [online versus local results](docs/cloud-benchmark.md) for the optional synthetic speech, translation and caption replay tests.
@@ -123,7 +131,7 @@ browser windows, exchange the invitation and reply, and start captions on the
 receiving side. The loopback server serves this laptop only. Call audio goes
 to the other peer through WebRTC. Recognition runs locally. Interim captions
 can change. Only the final transcript is emitted as a `speech-final` event
-with `detail.text` for future translation and speech generation.
+with `detail.text`. A successful local translation emits `translation-final` with the original text, translation, target and timing.
 
 ### Local Tamil and Malayalam review
 

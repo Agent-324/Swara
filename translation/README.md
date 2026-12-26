@@ -1,6 +1,6 @@
 # Local translation trials for Swara
 
-This is a benchmark and local command-line prototype. Live captions still emit one `speech-final` event for each completed caption. No translation service starts with a call. No audio or transcripts are sent to hosted models.
+Swara uses the direct Bodhan adapter for [live translation](../docs/live-translation.md). This page describes the standalone text benchmarks and model installation. Both the local CLI and the live Bodhan adapter use only local translation models.
 
 ## Test design
 
@@ -67,7 +67,7 @@ Repeat with beam 1 on CUDA and with NLLB on CPU to compare all runs. The runner 
 
 For the laptop GPU, put the unpacked Windows CUDA 13.5 x64 binary and runtime archives from [llama.cpp b13689](https://github.com/ggml-org/llama.cpp/releases/tag/b13689) together in `.asr-panel/mt/llama13`. The model filename is `indic-translate-Q4_K_M.gguf`. The CUDA 12.4 build stalled during initialization on this machine. The benchmark uses the local completion endpoint on port 8794 with a 2,048-token context, greedy decoding and a limit of 96 new tokens.
 
-Run `pwsh -File translation/start-bodhan.ps1` in its own terminal. Wait until it is ready, then run the following in the repository. Stop the benchmark server with Ctrl+C afterward. It only binds to loopback. Keep it separate from public-facing services.
+For live captions Swara starts this service automatically. For standalone tests with Swara stopped, run `pwsh -File translation/start-bodhan.ps1` in its own terminal. Wait until it is ready, then run the following in the repository. Stop the benchmark server with Ctrl+C afterward. It only binds to loopback. Keep it separate from public-facing services.
 
 ```powershell
 $py = ".venv/Scripts/python.exe"
