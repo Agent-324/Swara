@@ -32,15 +32,17 @@ turn after four packets. It cannot separate overlapping speakers. Disable
 
 ### Live offline translation
 
-When the [Bodhan Q4_K_M pack and llama.cpp runtime](translation/README.md#reproduction) are installed, start Swara as usual. Wait for **Bodhan · on this device** and choose **Translate into**. English is the initial target. Malayalam, Tamil, Hindi and Off are available. The original caption appears first and its translation follows underneath. Each listener chooses their own target. This adds text translation to microphone tests, recordings and incoming call audio. It does not synthesize or send translated speech.
+When the [Bodhan Q4_K_M pack and llama.cpp runtime](translation/README.md#reproduction) are installed, start Swara as usual. Wait for **Bodhan · on this device** and choose **Translate into**. English is the initial target. Malayalam, Tamil, Hindi and Off are available. The original caption appears first and its translation follows underneath. Each listener chooses their own target. This adds text translation to microphone tests, recordings and incoming call audio. Voice playback is optional.
 
 If you know which Indian language is being mixed with English, choose that pair under **Spoken language**. Use **Auto-detect** when the language can switch between phrases. Watch the third timing field for the delay from the end of speech to translated text.
 
 Use `start.cmd --no-translation` to skip loading the translator and free GPU memory. Choosing **Off** in the browser just stops new requests. Missing model files leave ASR available. [Live measurements, limitations and test commands](docs/live-translation.md).
 
-### Zero-shot voice cloning benchmark
+### Local translated voice (experimental)
 
-[Compare the local TTS models](tts/README.md) on translated English, Malayalam, Tamil and Hindi phrases. The benchmark includes a local listening page and a synthetic replay through ASR, translation and speech generation. Live calls still use the original audio.
+With the speaker’s permission, select a translation language, enable **Play translation in the speaker’s voice** and wait for **Ready**. Start captions for incoming call audio, test the microphone or replay a recording. Use headphones. The call player’s mute control silences the original audio independently. Each listener enables playback on their own device. Swara never sends the synthesized voice back through the microphone track.
+
+[DhVaani setup and call tests](tts/README.md) cover English, Malayalam, Tamil and Hindi. The model can omit words or change meaning. Keep the original speech and captions available.
 
 ### Translation benchmark
 

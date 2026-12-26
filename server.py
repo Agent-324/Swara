@@ -20,6 +20,7 @@ from indic_asr import IndicRecognizer
 import gemini_asr
 import shruti_review
 from translation.live import LocalTranslation
+from tts.service import LocalVoice, MAX_REQUEST
 
 ROOT = Path(__file__).resolve().parent
 gemini_key = os.environ.pop("GEMINI_API_KEY", "").strip()
@@ -162,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
                          "application/json")
         elif self.path == "/translation":
             self.respond(json.dumps({"state": translator.state}).encode(), "application/json")
+        elif self.path == "/live-voice.js":
+            self.respond((ROOT / "live-voice.js").read_bytes(), "text/javascript")
         elif self.path == "/live-translation.js":
             self.respond((ROOT / "live-translation.js").read_bytes(), "text/javascript")
         elif self.path == "/capture.js":
@@ -186,7 +189,24 @@ class Handler(BaseHTTPRequestHandler):
         status, result = translator.translate(body)
         self.respond(json.dumps(result).encode(), "application/json", status)
 
+    def voice_turn(self):
+        if self.headers.get("Origin") not in ("http://127.0.0.1:8765", "http://localhost:8765"):
+            return self.send_error(403)
+        if self.headers.get_content_type() != "application/octet-stream":
+            return self.send_error(415)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self.send_error(400)
+        start = self.path == "/voice/start"
+        if not (size == 0 if start else 0 < size <= MAX_REQUEST):
+            return self.send_error(400)
+        status, wav = voice.request(None if start else self.rfile.read(size))
+        self.respond(wav, "audio/wav", status)
+
     def do_POST(self):
+        if self.path in ("/voice/start", "/speak"):
+            return self.voice_turn()
         if self.path == "/translate":
             return self.translate_turn()
         local_review = self.path.startswith("/local-review/")
@@ -252,6 +272,10 @@ if __name__ == "__main__":
     http = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
     worker = None
     translator = LocalTranslation()
+    runtime = ROOT / ".gama-env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    voice = LocalVoice(runtime, gpu)
+    if "--eager-voice" in sys.argv:
+        voice.command.append("--eager")
     live_ready = threading.Event()
     if gemini_key:
         try:
@@ -260,7 +284,6 @@ if __name__ == "__main__":
         except ImportError:
             print("Install websockets in .venv for Gemini Live.", flush=True)
     try:
-        runtime = ROOT / ".gama-env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         if runtime.exists() and (ROOT / "gama/model.nemo").exists():
             args = [] if gpu else ["--cpu"]
             if "--route-confidence" in sys.argv:
@@ -285,6 +308,7 @@ if __name__ == "__main__":
         pass
     finally:
         http.server_close()
+        voice.close()
         translator.close()
         if worker is not None and worker.poll() is None:
             worker.terminate()

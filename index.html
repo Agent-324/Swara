@@ -24,7 +24,8 @@ button:disabled{opacity:.5}
 #levelText,#detected,#liveOptions small{font-size:.86rem;color:#425764}
 #inputLevel{width:min(12rem,42%);margin-right:.6rem}
 .translation{display:block;color:#075f55;border-left:3px solid #9bcac0;padding-left:.65rem;margin:.2rem 0}
-#mtStatus{font-size:.85rem;color:#425764}
+#voiceStatus{display:block;margin-left:1.5rem}
+#voiceStatus,#mtStatus{font-size:.85rem;color:#425764}
 #lines details{font-size:.85rem;margin:0;padding:.5rem;border-radius:6px}
 .word{font:inherit;border:0;background:none;color:inherit;padding:0;margin:0;text-decoration:underline dotted #91aaa7;text-underline-offset:.22em}
 .word:hover,.word:focus,.adapted{background:#d8f3e9;color:#104f47}
@@ -86,6 +87,9 @@ label,output,audio{display:block;margin:.75rem 0}
     <small id="mtStatus">Checking Bodhan…</small>
   </label>
   </div>
+  <label><input type="checkbox" id="playVoice" disabled autocomplete="off"> Play translation in the speaker’s voice · DhVaani
+    <small id="voiceStatus" role="status">Local voice cloning · use headphones and ask the speaker first.</small>
+  </label>
   <p id="cloudNote" hidden>Gemini sends completed speech phrases to Google. API charges may apply.</p>
   <div id="liveOptions" hidden>
     <label><input type="checkbox" id="enhance" checked> Boost soft speech and reduce steady noise</label>
@@ -122,6 +126,7 @@ label,output,audio{display:block;margin:.75rem 0}
     <span>First text after speech starts<b id="firstText">—</b></span>
     <span>Final text after speech ends<b id="finalText">—</b></span>
     <span id="mtTiming" hidden>Translation after speech ends<b id="translatedTime">—</b></span>
+    <span id="voiceTiming" hidden>Estimated voice delay after speech<b id="voiceTime">—</b></span>
   </div>
   <div id="lines" aria-live="polite"></div>
   <div id="draft" style="color:#536b72;font-style:italic"></div>
@@ -139,8 +144,28 @@ label,output,audio{display:block;margin:.75rem 0}
   </dialog>
 </section>
 <script src="live-translation.js"></script>
+<script src="live-voice.js"></script>
 <script>
 const el = id => document.getElementById(id);
+const voice = new LiveVoice(message => {
+  el('voiceStatus').textContent = message;
+}, detail => {
+  el('voiceTime').textContent = detail.tail == null ? '—' : detail.tail + ' ms';
+  document.dispatchEvent(new CustomEvent('voice-scheduled', {detail}));
+});
+function disableVoice() {
+  voice.disable();
+  el('playVoice').checked = false;
+  el('voiceTiming').hidden = true;
+  el('voiceStatus').textContent = 'Local voice cloning · use headphones and ask the speaker first.';
+}
+el('playVoice').onchange = async () => {
+  if (!el('playVoice').checked) return disableVoice();
+  el('voiceTime').textContent = '—';
+  await voice.enable();
+  if (!voice.output) el('playVoice').checked = false;
+  el('voiceTiming').hidden = !voice.enabled;
+};
 const translation = new LiveTranslation(async body => {
   const response = await fetch('/translate', {method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify(body), signal:AbortSignal.timeout(9000)});
@@ -153,6 +178,11 @@ const translation = new LiveTranslation(async body => {
 function resetTranslation() {
   const target = el('target').disabled ? '' : el('target').value;
   translation.reset(target);
+  voice.reset();
+  el('voiceTime').textContent = '—';
+  el('playVoice').disabled = !target;
+  if (!target) disableVoice();
+  else if (voice.enabled) el('voiceStatus').textContent = 'Ready · use headphones and the caller’s permission.';
   el('mtTiming').hidden = !target;
   el('translatedTime').textContent = '—';
 }
@@ -361,7 +391,7 @@ el('correctForm').onsubmit = event => {
 el('forget').onclick = () => {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({action:'forget'}));
 };
-function showFinal(text, result, lastVoice, early) {
+function showFinal(text, result, lastVoice, early, reference) {
   const end = lastVoice == null ? null : performance.now() - (context.currentTime - lastVoice) * 1000;
   if (!text) return;
   const detail = result?.original ? {text, original:result.original, recovered:true} : {text};
@@ -399,8 +429,8 @@ function showFinal(text, result, lastVoice, early) {
     line.append(note);
   }
   el('lines').append(line);
-  el('translatedTime').textContent = '—';
-  void translation.finish(line, text, end, early);
+  el('translatedTime').textContent = el('voiceTime').textContent = '—';
+  voice.enqueue(translation.finish(line, text, end, early), reference, end);
   if (!recording && el('lines').childElementCount > 6) el('lines').firstChild.remove();
   return line;
 }
@@ -499,6 +529,7 @@ async function startGeminiLive(session) {
   if (context !== session) return;
   const connection = socket = new WebSocket('ws://127.0.0.1:8767/live/' + el('language').value);
   el('progress').textContent = 'Connecting to Gemini Transcribe Live 1…';
+  let reference = [];
   let onset = null, lastVoice = null, closing = false, meterTime = -1;
   let ready = false, cloudDraft = false, lastFinal = -1;
   const pending = [];
@@ -535,6 +566,10 @@ async function startGeminiLive(session) {
     if (ready) connection.send(pcm);
     else pending.push(pcm);
     preview?.(data.samples);
+    if (voice.enabled && (data.level.active || reference.length)) {
+      reference.push(data.samples);
+      if (reference.length > 625) reference.shift();
+    }
     if (data.level.active) {
       onset ??= data.onset;
       lastVoice = data.lastVoice;
@@ -595,7 +630,8 @@ async function startGeminiLive(session) {
       // Don't present a simultaneous audio packet as a 0 ms endpoint.
       if (lastVoice === null || session.currentTime - lastVoice < 0.08) el('finalText').textContent = '—';
       lastFinal = session.currentTime;
-      showFinal(result.text, result, lastVoice);
+      showFinal(result.text, result, lastVoice, null, reference);
+      reference = [];
       onset = lastVoice = null;
     }
     if (!closing) el('progress').textContent =
@@ -676,7 +712,7 @@ async function startLive(session, cloud = false) {
       packet.set(new Uint8Array(data.samples.buffer), 1);
       times.set(++frame, {lastVoice:data.lastVoice, onset:data.onset});
       times.delete(frame - 400);
-      if (reviewer) {
+      if (reviewer || voice.enabled) {
         localAudio.set(frame, data.samples);
         localAudio.delete(frame - 400);
       }
@@ -766,6 +802,7 @@ async function startLive(session, cloud = false) {
         el('progress').textContent = 'Draft · local Gama';
         return;
       }
+      const reference = takePhrase(result);
       const request = cloudRequests.get(result.frame);
       cloudRequests.delete(result.frame);
       if (!endingCall) el('draft').textContent = result.text;
@@ -774,7 +811,7 @@ async function startLive(session, cloud = false) {
         if (context !== session) return;
         const text = verified?.text || result.text;
         measure(session, timing, text, true);
-        showFinal(text, null, timing.lastVoice);
+        showFinal(text, null, timing.lastVoice, null, reference);
         if (firstOnset === timing.onset) el('draft').textContent = '';
         el('progress').textContent = verified ? 'Final · Gemini Transcribe 1' : 'Final · local Gama fallback';
       });
@@ -811,7 +848,7 @@ async function startLive(session, cloud = false) {
         const chosen = text || result.text;
         measure(session, timing, chosen, true);
         showFinal(chosen, text && text !== result.text
-          ? {source:'shruti', original:result.text} : result, timing.lastVoice, job?.translation);
+          ? {source:'shruti', original:result.text} : result, timing.lastVoice, job?.translation, audio);
         if (latestFrame === result.frame && !endingCall) {
           el('draft').textContent = '';
           if (text) {
@@ -831,9 +868,9 @@ async function startLive(session, cloud = false) {
       el('learnStatus').textContent = 'Draft adjusted using repeated pronunciations in this session.';
     }
     if (result.final) {
-      const line = showFinal(result.text, result, timing.lastVoice);
+      const samples = takePhrase(result);
+      const line = showFinal(result.text, result, timing.lastVoice, null, samples);
       if (reviewer) {
-        const samples = takePhrase(result);
         if (line && samples) secondOpinion(line, samples, reviewer, result.text);
       }
     }
@@ -858,7 +895,10 @@ el('testMic').onclick = () => startCaptions(true);
 el('clip').onchange = () => { el('replay').disabled = !el('clip').files.length; };
 el('replay').onclick = () => startCaptions(true, el('clip').files[0]);
 async function startCaptions(testing, file) {
-  if (context) return drainLive ? drainLive() : stopCaptions();
+  if (context) {
+    disableVoice();
+    return drainLive ? drainLive() : stopCaptions();
+  }
   resetTranslation();
   const session = context = new AudioContext({sampleRate:16000});
   el('detected').hidden = true;
@@ -959,7 +999,7 @@ async function startCaptions(testing, file) {
           ' · ' + lag + ' ms since last speech · ' + result.ms + ' ms on server · ' +
           result.engine + ' (' + result.device + ')';
         el('draft').textContent = item.final ? '' : result.text;
-        if (item.final) showFinal(result.text, null, item.lastVoice);
+        if (item.final) showFinal(result.text, null, item.lastVoice, null, [item.samples]);
       } catch (error) {
         if (context === session) {
           stopCaptions();
@@ -978,6 +1018,7 @@ async function startCaptions(testing, file) {
   }
 };
 function reset(flush = false) {
+  disableVoice();
   resetTranslation();
   if (flush === true && drainLive) {
     endingCall = true;
@@ -1010,6 +1051,7 @@ function readMessage(type) {
   return description;
 }
 async function start(isCaller) {
+  resetTranslation();
   el('clip').disabled = el('replay').disabled = true;
   el('testMic').disabled = true;
   el('lines').replaceChildren();

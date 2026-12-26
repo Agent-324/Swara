@@ -1,0 +1,129 @@
+"""One local DhVaani instance. Only framed WAV bytes leave the worker."""
+
+import io
+import struct
+import sys
+import wave
+from contextlib import redirect_stdout
+
+import numpy as np
+
+from .service import unpack
+
+
+def trim(x):
+    # Relative threshold preserves soft voices. Keep consonants at both edges.
+    frames = x[: len(x) // 160 * 160].reshape(-1, 160)
+    energy = (frames**2).mean(axis=1)
+    active = np.flatnonzero(energy > energy.max() * 0.0005)
+    if not active.size:
+        raise ValueError("Silent reference")
+    return x[max(0, active[0] - 6) * 160 : (active[-1] + 7) * 160]
+
+
+def contour(x, rate):
+    # Low-rate loudness changes can transfer across scripts without mapping
+    # individual consonants or imposing hard silence on a different language.
+    width = rate // 50
+    rms = np.sqrt(
+        1e-10 + (x[: len(x) // width * width].reshape(-1, width) ** 2).mean(axis=1)
+    )
+    envelope = np.convolve(np.pad(rms, 4, mode="edge"), np.ones(9) / 9, mode="valid")
+    return 20 * np.log10(envelope / np.maximum(np.median(envelope), 1e-6))
+
+
+def shape(ref, generated):
+    source = contour(ref, 16000)
+    dest = contour(generated, 24000)
+    at = np.linspace(0, 1, len(dest))
+    guide = np.interp(at, np.linspace(0, 1, len(source)), source)
+    db = np.clip(0.4 * (guide - dest), -3, 3)
+    x = generated * 10 ** (np.interp(np.linspace(0, 1, len(generated)), at, db) / 20)
+    ramp = np.linspace(0, 1, 120)
+    x[:120] *= ramp
+    x[-120:] *= ramp[::-1]
+    return x / max(1, np.max(np.abs(x)))
+
+
+def target_seconds(seconds, text, language):
+    # The tokenizer counts Unicode code points, including dependent vowel signs.
+    # Keep the source pace unless the translated script would be too dense.
+    rate = {"ml": 15, "ta": 21, "hi": 18, "en": 21}[language]
+    return max(0.45, seconds, min(seconds * 1.6, len(text.strip()) / rate, 10.0))
+
+
+def trim_lead(y):
+    # Remove only sustained, near-silent padding. Keep 50 ms before onset.
+    blocks = y[: len(y) // 120 * 120].reshape(-1, 120)
+    active = np.flatnonzero((blocks**2).mean(axis=1) > 0.0015**2)
+    skip = min(50, max(0, active[0] - 10)) if active.size else 0
+    return y[skip * 120 :]
+
+
+def synthesize(model, packet):
+    import torch
+    import torchaudio
+
+    data, x = unpack(packet)
+    x = trim(x)
+    if len(x) < 3200:
+        raise ValueError("Too short")
+    ref = torchaudio.functional.resample(torch.from_numpy(x.copy()), 16000, 24000)
+    seconds = target_seconds(len(x) / 16000, data["translation"], data["target"])
+    y = model.speak(ref, data["text"], data["translation"], 8, seconds)
+    from .delivery import transfer_pitch
+
+    try:
+        adjusted = transfer_pitch(x, y)
+        if np.isfinite(adjusted).all():
+            y = adjusted
+    except (RuntimeError, ValueError):
+        pass
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setparams((1, 2, 24000, 0, "NONE", ""))
+        wav.writeframes((shape(x, trim_lead(y)) * 32767).astype("<i2").tobytes())
+    return out.getvalue()
+
+
+def main(pipe):
+    import torch
+
+    from . import delivery  # noqa: F401  Warm the pitch library before accepting speech.
+    from .engines import Cloner
+    from .fast_decoder import accelerate
+
+    device = sys.argv[1]
+    torch.set_num_threads(4)
+    torch.backends.cuda.matmul.allow_tf32 = True
+    model = Cloner("dh", device)
+    warm = torch.sin(torch.arange(48000) * 0.05)
+    if device == "cuda" and "--eager" not in sys.argv:
+        solver = model.net.solver.model
+        original = solver.model_func
+        try:
+            accelerate(model.net)
+            model.speak(warm, "Can you hear me?", "Yes I can.", 8, 2.0)
+        except RuntimeError:
+            solver.model_func = original
+            torch.cuda.empty_cache()
+    model.speak(warm, "Can you hear me?", "Yes I can.", 8, 2.0)
+    pipe.write(b"READY")
+    pipe.flush()
+    stream = sys.stdin.buffer
+    while header := stream.read(4):
+        (size,) = struct.unpack("<I", header)
+        packet = stream.read(size)
+        try:
+            result = synthesize(model, packet)
+        except (RuntimeError, ValueError, IndexError, AssertionError):
+            result = b""
+        pipe.write(struct.pack("<I", len(result)) + result)
+        pipe.flush()
+        del packet, result
+
+
+if __name__ == "__main__":
+    output = sys.stdout.buffer
+    with redirect_stdout(sys.stderr):
+        main(output)

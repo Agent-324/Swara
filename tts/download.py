@@ -1,5 +1,7 @@
 """Download just the pinned local speech benchmark dependencies from Hugging Face."""
 
+import argparse
+
 from cases import ROOT
 from huggingface_hub import snapshot_download
 
@@ -42,7 +44,12 @@ MODELS = {
     ),
 }
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true", help="Only DhVaani and Vocos")
+    args = parser.parse_args()
     for folder, (model, revision, files) in MODELS.items():
+        if args.live and folder not in ("dh", "vocos"):
+            continue
         snapshot_download(
             model,
             revision=revision,

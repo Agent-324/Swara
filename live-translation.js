@@ -59,7 +59,7 @@ class LiveTranslation {
       this.updated = now;
     }
     output.textContent = translation;
-    this.publish({
+    const detail = {
       text,
       translation,
       target: this.target,
@@ -69,7 +69,9 @@ class LiveTranslation {
       tail: end == null ? null : Math.round(now - end),
       latest: this.latest === line,
       correction,
-    });
+    };
+    this.publish(detail);
+    return detail;
   }
 }
 if (typeof module !== 'undefined') module.exports = LiveTranslation;
