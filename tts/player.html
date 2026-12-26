@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Swara · Voice comparison</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f8f7;
+      color: #163539;
+      font: 16px/1.55 system-ui;
+    }
+    main {
+      max-width: 920px;
+      margin: auto;
+      padding: 40px 20px;
+    }
+    small,
+    label {
+      font-weight: 650;
+      color: #106559;
+      letter-spacing: 0.02em;
+    }
+    h1 {
+      font-size: clamp(28px, 5vw, 44px);
+      line-height: 1.1;
+      letter-spacing: -0.045em;
+      margin: 0.3em 0;
+    }
+    select {
+      display: block;
+      border: 1px solid #aac5bd;
+      background: white;
+      border-radius: 9px;
+      padding: 0.65em;
+      font: inherit;
+      width: 100%;
+      color: inherit;
+    }
+    section {
+      background: white;
+      border: 1px solid #d2e1de;
+      border-radius: 14px;
+      padding: 18px;
+      margin-top: 14px;
+      min-width: 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr));
+      gap: 12px;
+    }
+    audio {
+      width: 100%;
+      margin-top: 10px;
+    }
+    p {
+      margin: 0.5rem 0 1rem;
+    }
+    strong {
+      display: block;
+      font-size: 1.15rem;
+    }
+    #target {
+      font-size: 1.25rem;
+    }
+    footer {
+      margin-top: 18px;
+      color: #456364;
+      font-size: 0.9rem;
+    }
+  </style>
+  <main>
+    <small>SWARA &nbsp; / &nbsp; LOCAL LISTENING TEST</small>
+    <h1>Compare translated voices</h1>
+    <p>
+      Start with the synthetic reference. Compare the words, voice, pauses and emphasis in each
+      version.
+    </p>
+    <label>Test phrase<select id="prompt"></select></label>
+    <section>
+      <small>REFERENCE</small><strong id="source"></strong
+      ><audio id="reference" controls preload="none"></audio> <small>TARGET WORDS</small
+      ><strong id="target"></strong>
+    </section>
+    <div class="grid">
+      <section>
+        <label>Model A<select id="a"></select></label
+        ><audio id="aClip" controls preload="none"></audio><small id="aTime"></small>
+      </section>
+      <section>
+        <label>Model B<select id="b"></select></label
+        ><audio id="bClip" controls preload="none"></audio><small id="bTime"></small>
+      </section>
+    </div>
+    <footer>
+      All voices are synthetic. Timing is warm generation time for a complete phrase. Speech
+      recognition, translation and playback are excluded. Check the meeting example for a missed
+      negation.
+    </footer>
+  </main>
+  <script>
+    const { systems, prompts } = "__PANEL__";
+    const get = (id) => document.getElementById(id);
+    const names = { ml: "Malayalam", ta: "Tamil", en: "English", hi: "Hindi" };
+    const phrases = {
+      2: "Link",
+      3: "Cab",
+      5: "Meeting",
+      7: "File",
+      9: "Order",
+      10: "Amount",
+      13: "Phone number",
+      14: "Class",
+      slow: "Slow delivery",
+      fast: "Fast delivery",
+    };
+    const inputs = {
+      2: "Malayalam",
+      3: "Malayalam",
+      5: "Tamil",
+      7: "Tamil",
+      9: "Hindi",
+      10: "Hindi",
+      13: "English",
+      14: "English",
+      slow: "English",
+      fast: "English",
+    };
+    for (const [index, item] of prompts.entries()) {
+      const [n, lang] = item.key.split("-");
+      get("prompt").add(new Option(phrases[n] + " · " + inputs[n] + " → " + names[lang], index));
+      if (item.key === "5-en") get("prompt").value = index;
+    }
+    function update(k) {
+      const id = prompts[get("prompt").value].key;
+      const model = get(k).value,
+        time = systems[model].times[id],
+        clip = get(k + "Clip");
+      if (time) clip.src = model + "/" + id + ".wav";
+      else clip.removeAttribute("src");
+      get(k + "Time").textContent = time
+        ? Math.round(time.ms) +
+          " ms · " +
+          time.seconds.toFixed(2) +
+          " s of audio" +
+          (time.retry ? " · retried" : "")
+        : "No sample";
+    }
+    for (const k of ["a", "b"]) {
+      const menu = get(k);
+      for (const [id, item] of Object.entries(systems)) menu.add(new Option(item.name, id));
+      const preferred = (k === "a" ? "dh" : "dhee") + "-8-cuda-tf32";
+      if (systems[preferred]) menu.value = preferred;
+      menu.onchange = () => update(k);
+    }
+    function choose() {
+      const item = prompts[get("prompt").value];
+      get("source").textContent = item.source;
+      get("reference").src = item.file;
+      get("target").textContent = item.target;
+      update("a");
+      update("b");
+    }
+    for (const player of document.querySelectorAll("audio"))
+      player.onplay = () =>
+        document.querySelectorAll("audio").forEach((p) => {
+          if (p !== player) p.pause();
+        });
+    get("prompt").onchange = choose;
+    choose();
+  </script>
+</html>

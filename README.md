@@ -38,6 +38,10 @@ If you know which Indian language is being mixed with English, choose that pair 
 
 Use `start.cmd --no-translation` to skip loading the translator and free GPU memory. Choosing **Off** in the browser just stops new requests. Missing model files leave ASR available. [Live measurements, limitations and test commands](docs/live-translation.md).
 
+### Zero-shot voice cloning benchmark
+
+[Compare the local TTS models](tts/README.md) on translated English, Malayalam, Tamil and Hindi phrases. The benchmark includes a local listening page and a synthetic replay through ASR, translation and speech generation. Live calls still use the original audio.
+
 ### Translation benchmark
 
 [Local translation tests and setup](translation/README.md) cover code-mixed English, Malayalam, Tamil and Hindi. The benchmark runs separately from the caption service. See [online versus local results](docs/cloud-benchmark.md) for the optional synthetic speech, translation and caption replay tests.
