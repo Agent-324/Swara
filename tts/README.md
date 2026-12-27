@@ -7,11 +7,49 @@ Swara can play an incoming caller’s translation locally using DhVaani 0.5. Get
 On the configured Windows setup, the worker uses the same torch installation as Gama, with the extra dependencies in `.asr-panel/tts/deps`. If installing from scratch, follow the environment notes under Reproduce below. Run `.venv/Scripts/python.exe -X utf8 tts/download.py --live` after accepting the DhVaani repository terms. This fetches just DhVaani and Vocos. Start Swara normally. The worker loads on first use and stays warm until the server exits. Cold loading took about 34 seconds in one run. The laptop had little GPU memory left with all services running.
 
 - Every final caption pairs its own 16 kHz mono reference with Bodhan’s confirmed translation. Live requests stay in memory. Later corrections do not replay the phrase. The default local ASR path uses detected phrase boundaries. Gemini Live uses approximate activity boundaries and was not included in this test.
-- The output is a complete 24 kHz phrase. Eight TF32 sampling steps run on CUDA. The repeated decoder uses a masked CUDA graph for up to 768 combined feature frames. Longer inputs and CPU use normal execution. Pass `--eager-voice` to disable graph replay. Padding may alter the waveform. In a separate isolated speed check on three short inputs at three durations, warm graph calls took 439–472 ms versus 2,886–4,291 ms with normal execution. These timings vary with machine load.
-- Duration follows the reference, with a script-dependent allowance of up to 60% extra time for dense translations. Praat adjusts voiced pitch trends by up to 2.5 semitones when both pitch tracks are reliable enough. Smoothed emphasis adjustments are limited to 3 dB. Unvoiced speech can bypass pitch adjustment.
+- The output is a complete 24 kHz phrase. Eight TF32 sampling steps run on CUDA. Masked CUDA graphs cover the text encoder up to 160 tokens including the pad and the decoder at 512 or 768 combined feature frames. Both workspaces warm up before the first turn. Longer inputs and CPU use normal execution. Pass `--eager-voice` to disable graph replay. Padding may alter the waveform. In an earlier isolated speed check on three short inputs at three durations, warm graph calls took 439–472 ms versus 2,886–4,291 ms with normal execution. These timings vary with machine load.
+- Duration follows the reference with up to 65% extra time for dense Malayalam translations and 60% for other targets. Malayalam assigns separate frame ranges to reference and translated tokens so the translated text starts at the acoustic boundary. The other languages keep ZipVoice’s original token allocation. Praat adjusts voiced pitch trends by up to 3 semitones when both pitch tracks are reliable enough. Emphasis follows the original energy envelope, including attack and release, with adjustments limited to 4 dB. Unvoiced speech can bypass pitch adjustment.
 - A separate playback queue accepts up to two pending turns. Captions continue on synthesis errors, missing audio, overloaded playback or references outside 0.2–10 seconds. Changing targets, disabling voice or hanging up stops queued playback. This is a single-listener prototype.
 
-### WebRTC call check
+### Updated WebRTC call check
+
+With voice enabled, the local full-phrase pipeline can start Shruti review during a fading 80 ms packet. A confirmed pause is required before requesting translation. Swara reuses identical translation requests within the same turn and context. Final recognition checks the audio boundaries and language again before accepting a review. Synthesis always uses the final reference and text. The four-packet endpoint stays unchanged.
+
+#### Timing on the RTX 5060 laptop
+
+The final two local WebRTC panels used four languages in six directions. An analyser on the listener’s browser checked for non-silent audio every 10 ms. The clock starts at the last detected speech frame on the receiving side. It includes ASR, endpointing, translation, full-phrase synthesis, decoding and the playback queue. Network travel to the listener, speaker hardware and initial model loading are excluded.
+
+| Direction | Original phrase (ms) | Additional phrase (ms) |
+|---|---:|---:|
+| Malayalam → English | 904 | 922 |
+| Tamil → English | 1055 | 896 |
+| Hindi → English | 915 | 667 |
+| English → Malayalam | 860 | 917 |
+| English → Tamil | 836 | 861 |
+| English → Hindi | 766 | 814 |
+
+The median was **878.5 ms**, with 11 of 12 below one second. The browser’s device-inclusive estimates ranged from 721 to 1097 ms. On the six original prompts the median changed from 1,588 ms to 882 ms compared with the earlier run below. Machine load, WebRTC boundaries and recognized words vary. A separate run before adding the full audio warm-up had a median of 869 ms, peaking at 1,058 ms. These small, single-listener tests do not establish a guaranteed latency.
+
+#### Matched quality check
+
+We rendered the same 12 synthetic WebRTC references and the same ASR and Bodhan text with the previous renderer at `8ccd803` and the updated one. The two panels each contain one Malayalam target. Whisper large-v3-turbo was given the target language. The table counts character edits against the translated text. This tests synthesis and the independent recognizer together. Errors upstream of DhVaani are outside that score.
+
+| Output | Reference characters | Previous edits | Updated edits |
+|---|---:|---:|---:|
+| Malayalam | 73 | 30 | 26 |
+| English | 228 | 20 | 17 |
+| Tamil | 89 | 3 | 4 |
+| Hindi | 55 | 6 | 6 |
+
+Malayalam improved from 20 to 11 edits on one phrase and worsened from 10 to 15 on the other. The first was part of tuning. Repetition, missing words and pronunciation errors remain. The earlier seven-phrase Malayalam development comparison also contained a repetition outlier that inflated the baseline error. No accuracy guarantee follows from these samples.
+
+Across the 12 paired renders, mean pitch correlation increased from .615 to .656, mean pitch error fell from 1.37 to 1.23 semitones and energy correlation increased from .316 to .334. Mean speaker embedding cosine dipped from .479 to .472. These are acoustic proxies. The recordings do not establish emotional fidelity or speaker equivalence. Automatic ASR also missed part of a Hindi correction and changed the meaning of a Tamil request. Keep the original call available.
+
+#### Reproduction
+
+Run `node tts/call-smoke.cjs` then `node tts/call-smoke.cjs --extra` for two six-phrase panels. The second panel uses three other Indian-language clips and three different English phrases. The two runs write to separate ignored folders. Add `--extra` to either scoring command below to use the second panel. To compare an older renderer, synthesize the saved 16 kHz float32 reference with the same final text, translation and target from timing.json and save the result as `<id>.old.wav` alongside the new WAV. Pass `--baseline` to either scoring command. Recreate the baseline after each recording run.
+
+### Earlier WebRTC call check at 8ccd803
 
 Two Chrome tabs exchanged synthetic microphone audio over local WebRTC. Gama used Auto-detect with quiet speech detection and full Shruti review. Bodhan and DhVaani ran locally. A browser analyser sampled the translated output every 10 ms. The last column measures from the last detected speech frame at the receiver to the first detected non-silent Web Audio sample. It includes endpointing, ASR, translation, synthesis and browser decoding. It excludes network time before reception and physical speaker delay. The UI estimates output delay including the browser’s device latency when reported.
 

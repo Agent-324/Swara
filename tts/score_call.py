@@ -11,6 +11,18 @@ from score import corr, distance, extractor, normal
 
 def run(folder):
     items = json.loads((folder / "timing.json").read_text(encoding="utf8"))
+    suffix = ".old.wav" if "--baseline" in sys.argv else ".wav"
+    if "--baseline" in sys.argv:
+        for row in items:
+            stem = str(row["id"])
+            old = folder / (stem + suffix)
+            if (
+                not old.exists()
+                or old.stat().st_mtime_ns < (folder / "timing.json").stat().st_mtime_ns
+            ):
+                raise ValueError(
+                    f"Regenerate {old.name} from this run before comparing"
+                )
     if "--listen" in sys.argv:
         import os
         from pathlib import Path
@@ -27,8 +39,9 @@ def run(folder):
             local_files_only=True,
         )
         errors = total = 0
+        languages = {}
         for row in items:
-            x, sr = sf.read(folder / f"{row['id']}.wav", dtype="float32")
+            x, sr = sf.read(folder / (str(row["id"]) + suffix), dtype="float32")
             parts, _ = model.transcribe(
                 resample_poly(x, 16000, sr),
                 language=row["target"],
@@ -39,8 +52,13 @@ def run(folder):
             heard = " ".join(s.text for s in parts).strip()
             goal = normal(row["translation"])
             print(row["id"], heard, flush=True)
-            errors += distance(normal(heard), goal)
+            error = distance(normal(heard), goal)
+            counts = languages.setdefault(row["target"], [0, 0])
+            counts[0] += error
+            counts[1] += len(goal)
+            errors += error
             total += len(goal)
+        print("Edits and reference characters by target", languages)
         print("Round-trip CER", errors, total, round(errors / total, 3))
         return
     features = extractor()
@@ -55,7 +73,7 @@ def run(folder):
             subtype="FLOAT",
         )
         before, f, e = features(reference)
-        after, g, h = features(folder / (ident + ".wav"))
+        after, g, h = features(folder / (ident + suffix))
         metrics = [
             float(before @ after),
             abs(np.median(f) - np.median(g)),
@@ -68,9 +86,14 @@ def run(folder):
         "Mean voice cosine, pitch error (st), pitch r, energy r",
         np.round(np.mean(values, axis=0), 3),
     )
+    if "--baseline" in sys.argv:
+        return
+    print(
+        "Rendered below 1 s", sum(r["rendered"] < 1000 for r in items), "of", len(items)
+    )
     for name in ("mt", "ms", "tail", "rendered"):
         print(name, np.median([r[name] for r in items]))
 
 
 if __name__ == "__main__":
-    run(ROOT / "call")
+    run(ROOT / ("call-extra" if "--extra" in sys.argv else "call"))

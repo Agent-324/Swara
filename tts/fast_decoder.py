@@ -10,7 +10,7 @@ class FastDecoder:
         self.graph = None
 
     def __call__(self, **inputs):
-        n = inputs["xt"].shape[1]
+        n = inputs["padding_mask"].shape[1]
         if n > self.size:
             return self.decode(**inputs)
         if self.graph is None:
@@ -41,6 +41,50 @@ class FastDecoder:
         return self.output[:, :n]
 
 
+def frame_indices(prompt, target, prefix, frames, separate):
+    """Map acoustic frames to token positions for a single reference and turn."""
+    if separate:
+        return [i * prompt // prefix for i in range(prefix)] + [
+            prompt + i * target // frames for i in range(frames)
+        ]
+    count = prompt + target
+    total = prefix + frames
+    # Original ZipVoice inference layout. Remainder frames use the final pad token.
+    step = total // count
+    return [i for i in range(count) for _ in range(step)] + [count] * (total % count)
+
+
+class TextCondition:
+    def __init__(self, net, use_graph):
+        self.net = net
+
+        def encode(**kw):
+            return net.text_encoder(t=None, **kw)
+
+        self.encode = FastDecoder(encode, 160) if use_graph else encode
+        # The single-flight worker sets this for every turn, including after errors.
+        self.separate = False
+
+    def __call__(self, tokens, features_lens, prompt_tokens, prompt_features_lens):
+        prompt, target = prompt_tokens[0], tokens[0]
+        if not prompt or not target:
+            raise ValueError("No supported text tokens")
+        device = features_lens.device
+        ids = torch.tensor([prompt + target + [self.net.pad_id]], device=device)
+        mask = torch.zeros_like(ids, dtype=torch.bool)
+        mask[:, -1] = True
+        embed = self.encode(x=self.net.embed(ids), padding_mask=mask)
+        index = frame_indices(
+            len(prompt),
+            len(target),
+            int(prompt_features_lens[0]),
+            int(features_lens[0]),
+            self.separate,
+        )
+        select = torch.tensor(index, device=device)
+        return embed.index_select(1, select), mask.new_zeros((1, len(index)))
+
+
 def accelerate(net):
     from zipvoice.models.modules.scaling import SwooshL, SwooshR
 
@@ -55,4 +99,11 @@ def accelerate(net):
                 torch.logaddexp(x.new_zeros(()), x - 4.0) - 0.08 * x - 0.035
             )
     m = net.solver.model
-    m.model_func = FastDecoder(m.model_func)
+    short = FastDecoder(m.model_func, 512)
+    long = FastDecoder(m.model_func, 768)
+
+    def replay(**inputs):
+        decoder = short if inputs["xt"].shape[1] <= short.size else long
+        return decoder(**inputs)
+
+    m.model_func = replay

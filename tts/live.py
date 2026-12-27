@@ -37,7 +37,7 @@ def shape(ref, generated):
     dest = contour(generated, 24000)
     at = np.linspace(0, 1, len(dest))
     guide = np.interp(at, np.linspace(0, 1, len(source)), source)
-    db = np.clip(0.4 * (guide - dest), -3, 3)
+    db = np.clip(0.6 * (guide - dest), -4, 4)
     x = generated * 10 ** (np.interp(np.linspace(0, 1, len(generated)), at, db) / 20)
     ramp = np.linspace(0, 1, 120)
     x[:120] *= ramp
@@ -48,15 +48,18 @@ def shape(ref, generated):
 def target_seconds(seconds, text, language):
     # The tokenizer counts Unicode code points, including dependent vowel signs.
     # Keep the source pace unless the translated script would be too dense.
-    rate = {"ml": 15, "ta": 21, "hi": 18, "en": 21}[language]
+    if language == "ml":
+        # Leave space for vowel signs and endings, bounded to avoid runaway lag.
+        return max(0.45, seconds, min(seconds * 1.65, len(text.strip()) / 13, 10.0))
+    rate = {"ta": 21, "hi": 18, "en": 21}[language]
     return max(0.45, seconds, min(seconds * 1.6, len(text.strip()) / rate, 10.0))
 
 
 def trim_lead(y):
-    # Remove only sustained, near-silent padding. Keep 50 ms before onset.
+    # Remove only sustained, near-silent padding. Keep 30 ms before onset.
     blocks = y[: len(y) // 120 * 120].reshape(-1, 120)
     active = np.flatnonzero((blocks**2).mean(axis=1) > 0.0015**2)
-    skip = min(50, max(0, active[0] - 10)) if active.size else 0
+    skip = min(50, max(0, active[0] - 6)) if active.size else 0
     return y[skip * 120 :]
 
 
@@ -64,12 +67,13 @@ def synthesize(model, packet):
     import torch
     import torchaudio
 
-    data, x = unpack(packet)
-    x = trim(x)
+    data, reference = unpack(packet)
+    x = trim(reference)
     if len(x) < 3200:
         raise ValueError("Too short")
     ref = torchaudio.functional.resample(torch.from_numpy(x.copy()), 16000, 24000)
     seconds = target_seconds(len(x) / 16000, data["translation"], data["target"])
+    model.net.forward_text_inference_gt_duration.separate = data["target"] == "ml"
     y = model.speak(ref, data["text"], data["translation"], 8, seconds)
     from .delivery import transfer_pitch
 
@@ -79,35 +83,52 @@ def synthesize(model, packet):
             y = adjusted
     except (RuntimeError, ValueError):
         pass
+    # Keep the onset and release for the energy guide. The acoustic prompt
+    # itself is trimmed so padding cannot lengthen the generated speech.
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
         wav.setparams((1, 2, 24000, 0, "NONE", ""))
-        wav.writeframes((shape(x, trim_lead(y)) * 32767).astype("<i2").tobytes())
+        wav.writeframes(
+            (shape(reference, trim_lead(y)) * 32767).astype("<i2").tobytes()
+        )
     return out.getvalue()
 
 
 def main(pipe):
     import torch
 
-    from . import delivery  # noqa: F401  Warm the pitch library before accepting speech.
     from .engines import Cloner
-    from .fast_decoder import accelerate
+    from .fast_decoder import TextCondition, accelerate
 
     device = sys.argv[1]
     torch.set_num_threads(4)
     torch.backends.cuda.matmul.allow_tf32 = True
     model = Cloner("dh", device)
     warm = torch.sin(torch.arange(48000) * 0.05)
-    if device == "cuda" and "--eager" not in sys.argv:
+    graph = device == "cuda" and "--eager" not in sys.argv
+    model.net.forward_text_inference_gt_duration = TextCondition(model.net, graph)
+    if graph:
         solver = model.net.solver.model
         original = solver.model_func
         try:
             accelerate(model.net)
+            # Capture both workspaces before playback is offered to the listener.
             model.speak(warm, "Can you hear me?", "Yes I can.", 8, 2.0)
+            model.speak(warm.repeat(2), "Can you hear me?", "Yes I can.", 8, 4.0)
         except RuntimeError:
             solver.model_func = original
+            model.net.forward_text_inference_gt_duration = TextCondition(
+                model.net, False
+            )
             torch.cuda.empty_cache()
-    model.speak(warm, "Can you hear me?", "Yes I can.", 8, 2.0)
+    # Exercise resampling, pitch extraction and WAV encoding before the first
+    # caller. The synthetic calibration signal never reaches playback.
+    calibration = (np.sin(np.arange(48000) * 0.075) * 0.1).astype("<f4")
+    synthesize(
+        model,
+        b'{"text":"Can you hear me?","translation":"Yes I can.","target":"en"}\n'
+        + calibration.tobytes(),
+    )
     pipe.write(b"READY")
     pipe.flush()
     stream = sys.stdin.buffer

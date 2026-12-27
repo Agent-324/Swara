@@ -2,10 +2,19 @@
 import unittest
 
 from benchmark import score, summary
-from live_asr import prefer_english
+import numpy as np
+from live_asr import prefer_english, quiet_tail
 
 
 class ReviewTests(unittest.TestCase):
+    def test_quiet_tail_needs_a_speech_peak_and_a_full_fade(self):
+        frame = np.full(1280, 0.2, dtype=np.float32)
+        frame[-239:] = 0
+        self.assertFalse(quiet_tail(frame, 0.2))
+        frame[-240] = 0
+        self.assertTrue(quiet_tail(frame, 0.2))
+        self.assertFalse(quiet_tail(frame, 0.0001))
+
     def test_english_review_cannot_erase_mixed_sentences(self):
         review = dict(text="The meeting is tomorrow.", probability=.99)
         for caption in ("meeting നാളെ നടക്കും", "meeting நாளை நடக்கும்", "meeting कल है"):

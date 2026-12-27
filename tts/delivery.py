@@ -25,7 +25,7 @@ def transfer_pitch(reference, generated):
     shift = np.convolve(
         np.pad(np.clip(delta, -5, 5), 6, mode="edge"), np.ones(13) / 13, mode="valid"
     )
-    shift = np.clip(shift * 0.65, -2.5, 2.5)
+    shift = np.clip(shift * 0.83, -3.0, 3.0)
     if np.max(abs(shift)) < 0.5:
         return generated
     manipulation = call([snd, pitch], "To Manipulation")

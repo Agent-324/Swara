@@ -14,6 +14,25 @@ class LiveTranslation {
   history() {
     return this.previous && performance.now() - this.updated < 30000 ? this.previous : null;
   }
+  preparePause(text, last) {
+    // Adjacent pauses can have different audio endpoints and identical words.
+    // Reuse text only, never the previous speaker reference or synthesized audio.
+    const previous = this.history();
+    if (
+      last &&
+      last.generation === this.generation &&
+      last.body.text === text &&
+      last.body.previous === previous &&
+      !last.failed
+    )
+      return last;
+    const next = this.prepare(text, previous);
+    if (next)
+      next.result.then((result) => {
+        next.failed = !result?.translation;
+      });
+    return next;
+  }
   prepare(text, previous = this.history()) {
     if (!this.target || !text.trim()) return null;
     const body = { text, target: this.target, previous };
@@ -26,6 +45,7 @@ class LiveTranslation {
     const previous = correction ? (line.turn?.body.previous ?? null) : this.history();
     const reuse =
       early &&
+      !early.failed &&
       early.generation === this.generation &&
       early.body.text === text &&
       early.body.previous === previous;

@@ -45,24 +45,41 @@ class VoiceTests(unittest.TestCase):
         signal = np.r_[np.ones(2000), np.zeros(4000), np.ones(2000)] * 0.0001
         np.testing.assert_allclose(trim(np.pad(signal, 3200)), np.pad(signal, 960))
         padded = np.r_[np.zeros(4800), np.ones(24000) * 0.05]
-        self.assertEqual(len(trim_lead(padded)), 25200)
+        self.assertEqual(len(trim_lead(padded)), 24720)
         self.assertEqual(len(trim_lead(padded[4800:])), 24000)
 
     def test_tempo_bounds(self):
         for lang in ("en", "ml", "ta", "hi"):
             self.assertEqual(target_seconds(2, "hello", lang), 2)
-            self.assertAlmostEqual(target_seconds(2, "x" * 100, lang), 3.2)
+            self.assertAlmostEqual(
+                target_seconds(2, "x" * 100, lang), 3.3 if lang == "ml" else 3.2
+            )
             self.assertEqual(target_seconds(9, "x" * 300, lang), 10)
         self.assertGreater(
             target_seconds(1.5, "வகுப்பு முடிந்ததும் நான் உனக்கு திரும்ப கால் செய்கிறேன்.", "ta"),
             2,
         )
 
+    def test_frame_alignment(self):
+        from tts.fast_decoder import frame_indices
+
+        # Ordinary synthesis retains the backend's floor division and pad token.
+        self.assertEqual(
+            frame_indices(2, 3, 4, 7, False), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5]
+        )
+        # On a dense Malayalam target the voice reference cannot take up the
+        # start of the translation. Its first and last tokens get time too.
+        idx = frame_indices(3, 5, 12, 9, True)
+        self.assertEqual(len(idx), 21)
+        self.assertEqual(set(idx[:12]), set(range(3)))
+        self.assertEqual(set(idx[12:]), set(range(3, 8)))
+        self.assertEqual(idx, sorted(idx))
+
     def test_emphasis_is_bounded(self):
         x = np.repeat([0.05, 0.5], 8000)
         y = shape(x, np.ones(24000) * 0.2)
         self.assertTrue(np.isfinite(y).all())
-        self.assertLessEqual(y.max(), 0.2 * 10 ** (0.15) + 1e-6)
+        self.assertLessEqual(y.max(), 0.2 * 10 ** (0.2) + 1e-6)
         self.assertGreater(contour(y, 24000)[-5], contour(y, 24000)[5])
         self.assertEqual(y[0], 0)
         self.assertEqual(y[-1], 0)

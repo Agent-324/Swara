@@ -91,3 +91,21 @@ test('correction replaces the pending turn and errors stay out of context', asyn
   assert.equal(client.history(), null);
   assert.equal(events.length, 1);
 });
+test('a repeated pause reuses only successful text from the same context', async () => {
+  const { client, calls } = setup();
+  const initial = client.preparePause('hello');
+  assert.equal(client.preparePause('hello', initial), initial);
+  calls[0].resolve({ translation: 'hello' });
+  await initial.result;
+  assert.equal(client.preparePause('hello', initial), initial);
+  await client.finish(line(), 'hello', null, initial);
+  const retry = client.preparePause('hello', initial);
+  assert.notEqual(retry, initial);
+  calls[1].reject(new Error('busy'));
+  await retry.result;
+  const next = client.preparePause('hello', retry);
+  assert.notEqual(next, retry);
+  client.reset('ta');
+  assert.notEqual(client.preparePause('hello', next), next);
+  assert.equal(calls.length, 4);
+});

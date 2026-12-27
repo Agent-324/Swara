@@ -41,6 +41,11 @@ def english_check(audio):
         connection.close()
 
 
+def quiet_tail(samples, peak):
+    """Start review up to one packet early without moving the speech endpoint."""
+    return peak > 0.001 and float(np.max(np.abs(samples[-240:]))) < peak * 0.02
+
+
 def english_anchor(word):
     # Compare common regular plural variants without rewriting either transcript.
     if len(word) >= 5 and word.endswith("ies") and word[-4] not in "aeiou":
@@ -157,6 +162,7 @@ def run():
         probe_job = None
         opening, early, check, recheck = [], None, None, None
         audio, review = [], None
+        voice_peak = 0.0
         previous_end = 0
         try:
             for packet in socket:
@@ -221,12 +227,16 @@ def run():
                             recheck = checks.submit(indic.opening_hint, np.concatenate(opening[:-1]))
                     # Never delay a caption for a late or failed CPU check.
                     hint = check.result() if check and check.done() and not check.exception() else None
-                    # Bit 2 opts into an early review hint. No extra audio or
-                    # inference on the streaming worker. Never finalize here.
+                    # Bit 2 requests pause review. Bit 3 allows a voice listener
+                    # to start it on the fading tail of the last speech packet.
+                    anticipate = False
+                    if packet[0] & 8 and gate and not quiet and not final:
+                        voice_peak = max(voice_peak * 0.97, float(np.max(np.abs(samples))))
+                        anticipate = frames >= 8 and quiet_tail(samples, voice_peak)
                     if (packet[0] & 4 and gate and not final and previous
-                            and index - gate.last == 1 and not memory.learned):
+                            and (index - gate.last == 1 or anticipate) and not memory.learned):
                         socket.send(json.dumps(dict(
-                            pauseReview=True, onset=gate.onset, last=gate.last,
+                            pauseReview=True, anticipate=anticipate, onset=gate.onset, last=gate.last,
                             text=previous, languages=written_languages(previous),
                         )))
                     if specialist:
@@ -381,6 +391,7 @@ def run():
                         if review:
                             review.cancel()
                         audio, review = [], None
+                        voice_peak = 0.0
                         if early:
                             early.cancel()
                         if check:

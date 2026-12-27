@@ -2,15 +2,25 @@
 const { chromium } = require('playwright-core');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const dir = '.asr-panel/tts/call';
-const cases = [
-  [2, 'ml', 'en'],
-  [5, 'ta', 'en'],
-  [9, 'hi', 'en'],
-  [13, 'en', 'ml'],
-  [14, 'en', 'ta'],
-  [17, 'en', 'hi'],
-];
+const extra = process.argv.includes('--extra');
+const dir = extra ? '.asr-panel/tts/call-extra' : '.asr-panel/tts/call';
+const cases = extra
+  ? [
+      [3, 'ml', 'en'],
+      [7, 'ta', 'en'],
+      [10, 'hi', 'en'],
+      [16, 'en', 'ml'],
+      [15, 'en', 'ta'],
+      [18, 'en', 'hi'],
+    ]
+  : [
+      [2, 'ml', 'en'],
+      [5, 'ta', 'en'],
+      [9, 'hi', 'en'],
+      [13, 'en', 'ml'],
+      [14, 'en', 'ta'],
+      [17, 'en', 'hi'],
+    ];
 async function connect(browser) {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error(e));
@@ -25,7 +35,11 @@ async function connect(browser) {
           Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer,
         );
         audio.connect(out);
+        const ended = new Promise((resolve) => {
+          audio.onended = () => resolve(true);
+        });
         audio.start();
+        return ended;
       };
       return out.stream;
     };
@@ -35,11 +49,16 @@ async function connect(browser) {
       return request(path, options);
     };
     window.turns = [];
-    document.addEventListener('translation-final', (e) => (window.last = e.detail));
+    document.addEventListener('translation-final', (e) => {
+      window.last = e.detail;
+      window.speechEnd = performance.now() - e.detail.tail;
+    });
     document.addEventListener('voice-scheduled', (e) =>
       window.turns.push({
         ...e.detail,
         mt: window.last.tail,
+        mtCost: window.last.ms,
+        early: window.last.early,
         text: window.last.text,
         translation: window.last.translation,
       }),
@@ -102,7 +121,7 @@ async function connect(browser) {
         const poll = setInterval(() => {
           analyser.getFloatTimeDomainData(samples);
           if (samples.some((x) => Math.abs(x) > 0.005)) {
-            turn.rendered = Math.round(turn.mt + turn.ms + performance.now() - start);
+            turn.rendered = Math.round(performance.now() - window.speechEnd);
             clearInterval(poll);
           } else if (performance.now() - start > 5000) clearInterval(poll);
         }, 10);
