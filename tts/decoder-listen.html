@@ -10,52 +10,82 @@ nav,section{display:flex;gap:12px;flex-wrap:wrap}nav{margin:24px 0}article{flex:
 audio{width:100%;height:42px}button,select{border:1px solid #b1c0bb;font:inherit;padding:.5em .8em;border-radius:10px;background:white;color:inherit}
 button{cursor:pointer;background:#114c4c;color:white}strong{color:#166662;font-size:.85em;letter-spacing:.09em;text-transform:uppercase}
 footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:20px}
+[hidden]{display:none!important}select{max-width:100%}nav{margin:16px 0}article{min-width:0}
+#judgment button{background:#fff;color:#114c4c}#judgment button[aria-pressed="true"]{background:#114c4c;color:white}
+#judgment{margin:12px 0}#credit{font-size:13px;color:#536663}a{color:inherit}#hint{max-width:72ch}
 </style>
 <main>
 <strong>Swara / speech lab</strong>
-<h1>Compare translated voices</h1>
-<p>Listen to the reference first. Compare pronunciation, speaker identity, emotion and rhythm before revealing which model produced each clip.</p>
+<h1>Compare voices</h1>
+<p id="hint"></p>
+<select id="task" aria-label="Recording type"><option value="human">Human reference · Malayalam</option><option value="synthetic">Synthetic references · translation test</option></select>
 <nav>
 <select id="lang" aria-label="Target language"><option value="ml">Malayalam</option><option value="ta">Tamil</option><option value="hi">Hindi</option><option value="en">English</option></select>
 <select id="clip" aria-label="Phrase"></select>
 <select id="model" aria-label="Decoder"><option value="decoder-light">Light adaptation</option><option value="decoder-eval">Stronger adaptation</option></select>
 <select id="style" aria-label="Pitch and emphasis"><option value="decoder">Decoder alone</option><option value="combined">With expressive delivery</option></select>
 </nav>
-<article><strong>Reference</strong><p id="source"></p><audio controls id="ref"></audio></article>
+<article><strong id="label">Reference</strong><p id="source"></p><audio controls id="ref"></audio></article>
 <p id="target" style="font-size:1.2em"></p>
 <section>
 <article><strong>Voice A</strong><audio controls id="first"></audio></article>
 <article><strong>Voice B</strong><audio controls id="second"></audio></article>
 </section>
+<p>Which sounds closer to the reference?</p>
+<section id="judgment"><button>Voice A</button><button>No audible difference</button><button>Voice B</button></section>
 <footer><button id="reveal">Reveal models</button><button id="next">Next phrase →</button><span aria-live="polite" id="answer"></span></footer>
+<p id="credit">Human recordings from <a href="https://huggingface.co/datasets/ai4bharat/IndicVoices">AI4Bharat IndicVoices</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Volume matched for listening. Choices stay on this page until you close or reload it.</p>
 </main>
 <script>
-const data=/*PANEL*/[];
+const synthetic=/*PANEL*/[];
+const human=/*HUMAN*/[];
 const el=id=>document.getElementById(id);
 const list=el("clip");
 const sounds=[...document.querySelectorAll("audio")];
+const choices=[...document.querySelectorAll("#judgment button")];
+const trials=new Map();
+if(!human.length){el("task").value="synthetic";el("task").options[0].disabled=true}
+const natural=()=>el("task").value==="human";
 sounds.forEach(a=>a.onplay=()=>sounds.forEach(b=>{if(b!==a)b.pause()}));
 function show(){
- const [id,src,tgt]=data[list.value];
+ const real=natural();
+ const [id,src,tgt]=(real?human:synthetic)[list.value];
+ const key=real?id:[id,el("model").value,el("style").value].join("/");
+ if(!trials.has(key))trials.set(key,{first:Math.random()<.5,choice:-1});
+ const trial=trials.get(key);
  el("source").textContent=src;
+ el("source").lang=real?"ml":"";
+ el("target").hidden=real;
  el("target").textContent=tgt;
  el("target").lang=el("lang").value;
- const url=el("model").value+"/"+id+".";
- const originalFirst=Math.random()<.5;
- const versions=["default",el("style").value];
- if(!originalFirst)versions.reverse();
+ const url=(real?"listening-ml":el("model").value)+"/"+id+".";
+ const versions=real?["dh","dhee"]:["default",el("style").value];
+ const names=real?["DhVaani","Dhee-Indic-F5"]:["Default","Adapted"];
+ if(!trial.first){versions.reverse();names.reverse()}
  ["ref",...versions].forEach((mode,i)=>sounds[i].src=url+mode+".wav");
  el("answer").textContent="";
- el("reveal").onclick=()=>el("answer").textContent=originalFirst?"A is the default. B is adapted.":"A is adapted. B is the default.";
+ const mark=()=>choices.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===trial.choice)));
+ choices.forEach((b,i)=>b.onclick=()=>{trial.choice=i;mark()});
+ mark();
+ el("reveal").onclick=()=>el("answer").textContent="A · "+names[0]+"     B · "+names[1];
 }
 function populate(){
+ const real=natural();
+ ["lang","model","style"].forEach(id=>el(id).hidden=real);
+ el("label").textContent=real?"Original speaker · human recording":"Synthetic reference";
+ el("hint").textContent=real?"Listen to the original speaker, then two different models saying the same Malayalam words. Compare pronunciation, voice and expression.":"Compare the default and adapted versions of DhVaani. The reference is synthetic and the difference may be subtle.";
+ el("credit").hidden=!real;
  list.replaceChildren();
- data.forEach(([id],i)=>{if(id.endsWith("-"+el("lang").value))list.add(new Option(id.startsWith("slow")?"Slow delivery":id.startsWith("fast")?"Fast delivery":"Phrase "+(list.length+1),i))});
- list.selectedIndex=el("lang").value==="en"?0:2;
+ if(real){
+  human.forEach((_,i)=>list.add(new Option("Speaker "+(i+1)+" of "+human.length,i)));
+ }else{
+  synthetic.forEach(([id],i)=>{if(id.endsWith("-"+el("lang").value))list.add(new Option(id.startsWith("slow")?"Slow delivery":id.startsWith("fast")?"Fast delivery":"Phrase "+(list.length+1),i))});
+  list.selectedIndex=el("lang").value==="en"?0:2;
+ }
  show();
 }
 el("next").onclick=()=>{list.selectedIndex=(list.selectedIndex+1)%list.length;show()};
-el("lang").onchange=populate;
+el("task").onchange=el("lang").onchange=populate;
 list.onchange=el("model").onchange=el("style").onchange=show;
 populate();
 </script>
