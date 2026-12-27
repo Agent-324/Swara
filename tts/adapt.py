@@ -48,14 +48,7 @@ def rows():
     return result
 
 
-def train(steps, batch, device):
-    if steps < 1 or batch < 1:
-        raise ValueError("Steps and batch size must be positive")
-    torch.set_num_threads(3)
-    torch.manual_seed(2026)
-    torch.backends.cuda.matmul.allow_tf32 = True
-    model = Cloner("dh", device)
-    net = model.net.requires_grad_(False)
+def stable_activations(net):
     inference_activations(net)
     # The backend's no-k2 inference fallback takes exp() before clipping.
     # Softplus gives the same function with a finite derivative for large x.
@@ -75,6 +68,17 @@ def train(steps, batch, device):
                 )
 
             layer.forward = project
+
+
+def train(steps, batch, device):
+    if steps < 1 or batch < 1:
+        raise ValueError("Steps and batch size must be positive")
+    torch.set_num_threads(3)
+    torch.manual_seed(2026)
+    torch.backends.cuda.matmul.allow_tf32 = True
+    model = Cloner("dh", device)
+    net = model.net.requires_grad_(False)
+    stable_activations(net)
     vocab = model.tok.token2id
     allowed = sorted(i for c, i in vocab.items() if len(c) == 1 and "ഀ" <= c <= "ൿ")
     selected = torch.tensor(allowed, device=device)

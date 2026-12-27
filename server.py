@@ -280,8 +280,13 @@ if __name__ == "__main__":
         voice.command.append("--base")
     elif "--experimental-ml-voice" in sys.argv:
         voice.command.append("--experimental-ml")
-    elif "--expressive-voice" in sys.argv:
-        voice.command.append("--expressive")
+    else:
+        if "--decoder-voice=strong" in sys.argv:
+            voice.command.append("--decoder=strong")
+        elif "--decoder-voice" in sys.argv:
+            voice.command.append("--decoder")
+        if "--expressive-voice" in sys.argv:
+            voice.command.append("--expressive")
     live_ready = threading.Event()
     if gemini_key:
         try:

@@ -97,6 +97,9 @@ def synthesize(model, packet, *, expressive=False, cached=True):
     )
     seconds = target_seconds(len(x) / 16000, data["translation"], data["target"])
     model.net.forward_text_inference_gt_duration.separate = data["target"] == "ml"
+    bank = getattr(model, "decoder_weights", None)
+    if bank is not None:
+        bank.use("ml" if data["target"] == "ml" else "other")
     y = model.speak(ref, data["text"], data["translation"], 8, seconds)
     from .delivery import transfer_pitch
 
@@ -156,6 +159,10 @@ def main(pipe):
         from .pronunciation import configure
 
         configure(model)
+    if cached and ("--decoder" in sys.argv or "--decoder=strong" in sys.argv):
+        from .decoder import configure
+
+        configure(model, strong="--decoder=strong" in sys.argv)
     # Exercise resampling, pitch extraction and WAV encoding before the first
     # caller. The synthetic calibration signal never reaches playback.
     calibration = (np.sin(np.arange(48000) * 0.075) * 0.1).astype("<f4")

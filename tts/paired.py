@@ -23,7 +23,29 @@ def modes(name):
     )
 
 
+def decoder_inputs():
+    # The development run used panel 2/3 for English, 5/7 for Hindi, 9/10
+    # for Tamil, and the first twelve prompts of the old Malayalam panel.
+    for name, path, src, target in panel():
+        if name in ("5-en", "7-en", "9-en", "10-en") or name.startswith(
+            ("slow-", "fast-")
+        ):
+            yield name, path, src, target
+    with Path(__file__).with_name("decoder.tsv").open(encoding="utf-8-sig") as f:
+        for i, row in enumerate(csv.DictReader(f, delimiter="\t")):
+            for lang in ("ml", "ta", "hi"):
+                yield (
+                    f"call{i}-{lang}",
+                    ROOT / f"refs/decoder-{i}.wav",
+                    row["text"],
+                    row[lang],
+                )
+
+
 def inputs():
+    if "decoder" in MODES:
+        yield from decoder_inputs()
+        return
     for name, path, src, target in panel():
         if name.startswith(("fast", "slow")) or name.endswith("-ml"):
             continue
@@ -38,7 +60,7 @@ def inputs():
             )
 
 
-def render(repeats, adapter, strength):
+def render(repeats, adapter, strength, decoder=None):
     import torch
     from scipy.signal import resample_poly
 
@@ -66,6 +88,10 @@ def render(repeats, adapter, strength):
         metadata.unlink(missing_ok=True)
     (OUTPUT / "errors.json").unlink(missing_ok=True)
     (OUTPUT / "timings.json").unlink(missing_ok=True)
+    if "decoder" in MODES:
+        from tts.decoder import load
+
+        bank = load(net, strong=decoder == "strong")
     accelerate(net)
     original = net.solver.sample
     updated = VoiceSampler(net.solver, "cuda")
@@ -84,11 +110,20 @@ def render(repeats, adapter, strength):
 
     def run(packet, mode):
         adapted = mode != "base"
+        if "decoder" in MODES:
+            # All three use the shipping cached sampler. Restore the original
+            # weights for each default measurement, including after target changes.
+            model.decoder_weights = bank if mode != "default" else None
+            if mode == "default":
+                bank.use("base")
         net.solver.sample = updated if adapted else original
         cond.malayalam = mapping if mode == "adapter" else {}
         start = time.perf_counter()
         audio = synthesize(
-            model, packet, expressive=mode in ("updated", "adapter"), cached=adapted
+            model,
+            packet,
+            expressive=mode in ("updated", "adapter", "combined"),
+            cached=adapted,
         )
         return audio, (time.perf_counter() - start) * 1000
 
@@ -219,16 +254,26 @@ if __name__ == "__main__":
     p.add_argument("command", choices=["render", "judge", "report", "shruti"])
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--speed-only", action="store_true")
+    p.add_argument("--decoder", choices=["light", "strong"])
     p.add_argument("--adapter", type=Path, default=None)
     p.add_argument("--strength", type=float, default=1.0)
     args = p.parse_args()
+    if args.decoder:
+        if args.speed_only or args.adapter:
+            p.error(
+                "Decoder evaluation is separate from the token and speed experiments"
+            )
+        MODES = ("default", "decoder", "combined")
+        OUTPUT = ROOT / (
+            "decoder-eval" if args.decoder == "strong" else "decoder-light"
+        )
     if args.speed_only:
         if args.adapter:
             p.error("Choose either speed-only or an adapter")
         MODES = ("base", "default")
         OUTPUT = ROOT / "speed-eval"
     if args.command == "render":
-        render(args.repeats, args.adapter, args.strength)
+        render(args.repeats, args.adapter, args.strength, args.decoder)
     elif args.command == "judge":
         judge()
     elif args.command == "shruti":

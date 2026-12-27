@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swara · Listening room</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f6f1;color:#102e30;font:16px/1.55 system-ui;margin:4vh auto;padding:0 18px;max-width:860px}
+h1{letter-spacing:-.05em;font-size:clamp(24px,5vw,38px);margin:0}p{margin:.5em 0 1em}
+nav,section{display:flex;gap:12px;flex-wrap:wrap}nav{margin:24px 0}article{flex:1 1 300px;background:white;border:1px solid #d9e0da;border-radius:16px;margin:8px 0;padding:18px}
+audio{width:100%;height:42px}button,select{border:1px solid #b1c0bb;font:inherit;padding:.5em .8em;border-radius:10px;background:white;color:inherit}
+button{cursor:pointer;background:#114c4c;color:white}strong{color:#166662;font-size:.85em;letter-spacing:.09em;text-transform:uppercase}
+footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:20px}
+</style>
+<main>
+<strong>Swara / speech lab</strong>
+<h1>Compare translated voices</h1>
+<p>Listen to the reference first. Compare pronunciation, speaker identity, emotion and rhythm before revealing which model produced each clip.</p>
+<nav>
+<select id="lang" aria-label="Target language"><option value="ml">Malayalam</option><option value="ta">Tamil</option><option value="hi">Hindi</option><option value="en">English</option></select>
+<select id="clip" aria-label="Phrase"></select>
+<select id="model" aria-label="Decoder"><option value="decoder-light">Light adaptation</option><option value="decoder-eval">Stronger adaptation</option></select>
+<select id="style" aria-label="Pitch and emphasis"><option value="decoder">Decoder alone</option><option value="combined">With expressive delivery</option></select>
+</nav>
+<article><strong>Reference</strong><p id="source"></p><audio controls id="ref"></audio></article>
+<p id="target" style="font-size:1.2em"></p>
+<section>
+<article><strong>Voice A</strong><audio controls id="first"></audio></article>
+<article><strong>Voice B</strong><audio controls id="second"></audio></article>
+</section>
+<footer><button id="reveal">Reveal models</button><button id="next">Next phrase →</button><span aria-live="polite" id="answer"></span></footer>
+</main>
+<script>
+const data=/*PANEL*/[];
+const el=id=>document.getElementById(id);
+const list=el("clip");
+const sounds=[...document.querySelectorAll("audio")];
+sounds.forEach(a=>a.onplay=()=>sounds.forEach(b=>{if(b!==a)b.pause()}));
+function show(){
+ const [id,src,tgt]=data[list.value];
+ el("source").textContent=src;
+ el("target").textContent=tgt;
+ el("target").lang=el("lang").value;
+ const url=el("model").value+"/"+id+".";
+ const originalFirst=Math.random()<.5;
+ const versions=["default",el("style").value];
+ if(!originalFirst)versions.reverse();
+ ["ref",...versions].forEach((mode,i)=>sounds[i].src=url+mode+".wav");
+ el("answer").textContent="";
+ el("reveal").onclick=()=>el("answer").textContent=originalFirst?"A is the default. B is adapted.":"A is adapted. B is the default.";
+}
+function populate(){
+ list.replaceChildren();
+ data.forEach(([id],i)=>{if(id.endsWith("-"+el("lang").value))list.add(new Option(id.startsWith("slow")?"Slow delivery":id.startsWith("fast")?"Fast delivery":"Phrase "+(list.length+1),i))});
+ list.selectedIndex=el("lang").value==="en"?0:2;
+ show();
+}
+el("next").onclick=()=>{list.selectedIndex=(list.selectedIndex+1)%list.length;show()};
+el("lang").onchange=populate;
+list.onchange=el("model").onchange=el("style").onchange=show;
+populate();
+</script>
+</html>

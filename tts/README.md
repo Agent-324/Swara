@@ -11,6 +11,61 @@ On the configured Windows setup, the worker uses the same torch installation as 
 - Duration follows the reference with up to 65% extra time for dense Malayalam translations and 60% for other targets. Malayalam assigns separate frame ranges to reference and translated tokens so the translated text starts at the acoustic boundary. The other languages keep ZipVoice’s original token allocation. Praat adjusts voiced pitch trends by up to 3 semitones when both pitch tracks are reliable enough. Emphasis follows the original energy envelope, including attack and release, with adjustments limited to 4 dB. Unvoiced speech can bypass pitch adjustment.
 - A separate playback queue accepts up to two pending turns. Captions continue on synthesis errors, missing audio, overloaded playback or references outside 0.2–10 seconds. Changing targets, disabling voice or hanging up stops queued playback. This is a single-listener prototype.
 
+### Decoder and speaker conditioning experiment
+
+The current default remains unchanged. Two optional server flags enable decoder adaptation. Use `--decoder-voice` for the lighter version or `--decoder-voice=strong` for the stronger version. Add `--expressive-voice` to test the shorter pitch and loudness filters in either mode. The previous token experiment stays separate. The live worker falls back to the stock decoder when checkpoints are missing or fail validation.
+
+The trainer uses 384 pairs, 427 unique Malayalam recordings and 122 speakers from the local [AI4Bharat IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) training subset ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Each prompt and target have the same speaker but different audio hashes and words. The loss excludes the prompt and padding. It fits flow velocity and penalizes changes to the target's spectral balance, energy and adjacent mel frames. These are indirect style signals. The corpus has no emotion labels in this experiment.
+
+The optimizer updates the acoustic decoder's text and reference-speech input columns and mel output projection. The noise columns, token embeddings, text encoder, remaining decoder blocks and vocoder stay frozen. The light profile mixes 35% of the step 24 update. The strong profile mixes 35% of the step 128 update for Malayalam and 100% of the step 24 speaker update elsewhere. Both profiles limit text and output changes to Malayalam. The worker prepares weights at startup and copies them in place on language switches so captured CUDA graphs retain their pointers. It still uses eight steps and one generation per turn.
+
+#### Paired results
+
+Tests used 48 synthetic cases per mode with two timing rounds. Twelve new English prompts had Malayalam, Tamil and Hindi translations. Four Indian-language prompts had English targets. Two deliveries of a repeated phrase were rendered into all four languages, including English-to-English controls. Timing starts at the warmed TTS worker input and ends at the complete WAV. It excludes ASR, translation, loading, audio devices and network. The two profiles ran separately so each has its own baseline.
+
+| Profile | Speaker cosine | Pitch correlation | Energy correlation | Median ms | p95 ms |
+|---|---:|---:|---:|---:|---:|
+| Original in light run | .385 | .654 | .368 | 193.3 | 312.6 |
+| Light | .384 | .640 | .370 | 193.0 | 312.0 |
+| Light with expressive delivery | .383 | .689 | .409 | 193.8 | 316.4 |
+| Original in strong run | .385 | .654 | .368 | 194.2 | 310.4 |
+| Strong | .387 | .622 | .367 | 193.6 | 312.4 |
+| Strong with expressive delivery | .379 | .642 | .408 | 192.8 | 308.8 |
+
+Light with expressive delivery improved mean pitch and energy correlations in each language. Timing tails varied. Light alone increased Tamil p95 from 272.5 to 288.6 ms. The Malayalam duration rule still reduced a 1.60 s difference between slow and fast references to 0.04 s in one paired control. Speaker identity and emotion have no validated perceptual improvement.
+
+| Output | Whisper CER % original / light / strong | Shruti CER % original / light / strong |
+|---|---:|---:|
+| Malayalam | 84.6 / 75.9 / 59.9 | 10.6 / 13.0 / 12.2 |
+| Tamil | 8.7 / 9.0 / 9.2 | 9.5 / 9.7 / 10.0 |
+| Hindi | 4.7 / 4.4 / 5.0 | 11.9 / 13.5 / 16.0 |
+| English | 12.3 / 12.3 / 11.8 | — |
+
+The table compares decoding alone with stock delivery. Whisper sometimes repeated syllables, which inflated the aggregate character error rate. Median per-phrase Malayalam Whisper CER went from 48.8% to 42.4% with strong adaptation. Shruti counted six more Malayalam edits overall. No profile consistently improved intelligibility, identity, delivery and latency together. The development settings and synthetic references were reused when comparing variants. These tests do not predict reliability on new human callers.
+
+#### Reproduce locally
+
+Use the existing environments, IndicVoices panels and synthetic sources described below. The light profile only needs 24 steps. The following commands produce both profiles and a randomized local listening comparison. The page shows a source and two outputs, with an option to reveal the model names. It collects no ratings.
+
+```powershell
+$py = ".gama-env/Scripts/python.exe"
+$dev = ".venv/Scripts/python.exe"
+$env:PYTHONPATH = ".asr-panel/tts/deps;."
+$env:HF_HUB_OFFLINE = "1"
+& $py -X utf8 -m tts.train_decoder
+pwsh -NoProfile -File tts/pronunciation-clips.ps1 -Decoder
+pwsh -NoProfile -File tts/style-clips.ps1
+foreach ($mode in "strong","light") {
+    & $py -X utf8 tts/paired.py render --decoder $mode --repeats 2
+    & $dev -X utf8 tts/paired.py judge --decoder $mode
+    & $dev -X utf8 tts/paired.py shruti --decoder $mode
+    & $py -X utf8 tts/paired.py report --decoder $mode
+}
+& $dev -X utf8 tts/decoder_listen.py
+```
+
+Open `.asr-panel/tts/compare-decoder.html`. The comparison, audio and checkpoints are local. The server check replayed Malayalam, Tamil, Hindi, English and then Malayalam again. Both the light and the strong-with-expressive workers returned 24 kHz WAVs matching the benchmark byte for byte.
+
 ### Malayalam adaptation and delivery
 
 The live worker caches its resampling filter and the eight-step solver schedule. It reuses the guidance inputs within each phrase and avoids inspecting CUDA scalars on each step. The original step count and guidance weights stay fixed. In the optional expressive mode, voiced pitch follows a 90 ms window on the voiced track, with the previous three-semitone limit. A short filter smooths loudness in decibels, with the existing four-decibel gain limit. Use `--base-voice` on the server to compare with the previous worker.
