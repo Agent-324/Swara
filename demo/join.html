@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Swara · Live call</title
+  ><link rel="icon" href="data:," />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      background: #f4f7f5;
+      color: #173934;
+      max-width: 620px;
+      padding: 24px 18px;
+      font: 16px/1.5 system-ui;
+    }
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid #d3e1db;
+      padding-bottom: 14px;
+    }
+    strong {
+      font-size: 22px;
+      letter-spacing: -0.8px;
+    }
+    h1 {
+      font-size: 29px;
+      letter-spacing: -1px;
+      line-height: 1.2;
+      margin: 20px 0 10px;
+    }
+    section,
+    article {
+      background: white;
+      border: 1px solid #d5e2dc;
+      border-radius: 16px;
+      padding: 18px;
+      margin: 14px 0;
+    }
+    small,
+    #state {
+      font-size: 14px;
+      color: #126b5c;
+    }
+    p {
+      margin: 0.5em 0 1em;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #9bc0b6;
+      border-radius: 10px;
+      padding: 11px 15px;
+      cursor: pointer;
+    }
+    select,
+    #join {
+      width: 100%;
+      margin-top: 6px;
+    }
+    #join {
+      background: #045b50;
+      color: white;
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+    label {
+      display: block;
+      margin: 14px 0;
+    }
+    input {
+      width: 18px;
+      height: 18px;
+      vertical-align: middle;
+      accent-color: #075949;
+    }
+    #end {
+      background: #972d38;
+      color: white;
+      border: none;
+    }
+    #notice {
+      color: #984929;
+    }
+    article {
+      overflow-wrap: anywhere;
+    }
+    .replay {
+      margin: 10px 6px 0 0;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    article b {
+      font-weight: 550;
+      font-size: 19px;
+      display: block;
+      margin-top: 5px;
+    }
+    article.mine {
+      background: #dfefe9;
+    }
+    #draft {
+      color: #52716a;
+      min-height: 1.6em;
+    }
+    #history {
+      padding-bottom: 48px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+  <header>
+    <strong>Swara</strong><span id="state" role="status">Private invite</span>
+  </header>
+  <main>
+    <div id="setup">
+      <h1>Talk in your language</h1>
+      <p>
+        You’ll hear your partner in the language you choose. Wear headphones and
+        leave a short pause after each sentence.
+      </p>
+      <section>
+        <label
+          >I speak and want to hear
+          <select id="lang">
+            <option value="en">English</option>
+            <option value="ml">Malayalam · മലയാളം</option>
+            <option value="hi">Hindi · हिन्दी</option>
+            <option value="ta">Tamil · தமிழ்</option>
+          </select></label
+        >
+        <label
+          ><input type="checkbox" id="consent" /> I agree to share my microphone
+          with the other caller and the host laptop for this test.</label
+        >
+        <label
+          ><input type="checkbox" id="voice" /> Allow my voice to be imitated
+          for translated speech during this call.</label
+        >
+        <small
+          >With both callers’ permission, you can replay originals and
+          translations until the call ends. Otherwise you get captions and the
+          original sound.</small
+        >
+        <p id="privacy"></p>
+        <button id="join" disabled>Join call</button>
+      </section>
+    </div>
+    <div id="during" hidden>
+      <h1 id="pair">Waiting for your partner…</h1>
+      <nav>
+        <button id="mute" aria-pressed="false">Mute mic</button
+        ><button id="end">End call</button>
+      </nav>
+      <label
+        ><input id="hear" type="checkbox" checked /> Hear original audio</label
+      >
+      <small id="mode">Share the other invitation with your partner.</small>
+      <div id="draft" aria-live="polite"></div>
+    </div>
+    <p id="notice" role="alert"></p>
+    <div id="history"></div>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id);
+    const langNames = {
+      en: "English",
+      hi: "Hindi",
+      ml: "Malayalam",
+      ta: "Tamil",
+    };
+    const token = location.hash.slice(1);
+    const local = location.hostname === "127.0.0.1";
+    el("privacy").textContent = local
+      ? "Remote callers connect through Cloudflare. Replay audio stays in memory during the call. Avoid private information."
+      : "Audio and captions travel through Cloudflare to the host laptop. Replay audio stays in memory during the call. Avoid private information.";
+    if (!token)
+      el("notice").textContent = "Open the complete invitation from the host.";
+    if (!window.isSecureContext || !navigator.mediaDevices)
+      el("notice").textContent =
+        "Open the invitation in Chrome or Safari over HTTPS.";
+    let active;
+    function check() {
+      el("join").disabled =
+        !!active || !el("consent").checked || !token || !navigator.mediaDevices;
+    }
+    el("consent").onchange = check;
+    function stop(s, message) {
+      if (!s || s !== active) return;
+      active = null;
+      s.frames.clear();
+      s.latest = null;
+      s.media?.getTracks().forEach((t) => t.stop());
+      s.mic?.disconnect();
+      s.ws?.close();
+      s.ctx?.close().catch(() => {});
+      el("setup").hidden = false;
+      el("during").hidden = true;
+      el("state").textContent = "Call ended";
+      el("notice").textContent = message;
+      el("draft").textContent = "";
+      el("history").replaceChildren();
+      el("consent").checked = el("voice").checked = false;
+      check();
+    }
+    function play(s, buffer, kind) {
+      if (s !== active) return;
+      const ctx = s.ctx,
+        node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(ctx.destination);
+      const original = kind === "original";
+      if (
+        !s[kind] ||
+        s[kind] < ctx.currentTime ||
+        s[kind] > ctx.currentTime + (original ? 0.5 : 12)
+      ) {
+        if (!original && s[kind] > ctx.currentTime + 12) return;
+        s[kind] = ctx.currentTime + (original ? 0.12 : 0.015);
+      }
+      node.start(s[kind]);
+      s[kind] += buffer.duration;
+    }
+    function replayButton(s, box, label, buffer) {
+      if (!box?.isConnected || s !== active) return;
+      const button = document.createElement("button");
+      button.className = "replay";
+      button.textContent = label + " · " + buffer.duration.toFixed(1) + " s";
+      button.onclick = () => {
+        if (s !== active) return;
+        s.replay?.stop();
+        const node = s.ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(s.ctx.destination);
+        node.start();
+        s.replay = node;
+      };
+      box.append(button);
+    }
+    function rememberOriginal(s, box, start, end) {
+      if (!s.voice || !start || end < start || end - start >= 375) return;
+      const speech = s.ctx.createBuffer(1, 1280 * (end - start + 1), 16000);
+      const output = speech.getChannelData(0);
+      for (let n = start; n <= end; n++) {
+        const frame = s.frames.get(n);
+        if (!frame) return;
+        for (let i = 0; i < frame.length; i++)
+          output[(n - start) * 1280 + i] = frame[i] / 32768;
+      }
+      replayButton(s, box, "Original", speech);
+    }
+    function receive(s, data) {
+      if (s !== active) return;
+      if (typeof data !== "string") {
+        if (new Uint8Array(data)[0] === 0) {
+          const audio = new Int16Array(data.slice(1));
+          if (s.voice) {
+            s.frames.set(++s.frame, audio);
+            s.frames.delete(s.frame - 400);
+          }
+          if (!el("hear").checked) return;
+          const buffer = s.ctx.createBuffer(1, audio.length, 16000);
+          const samples = buffer.getChannelData(0);
+          for (let i = 0; i < audio.length; i++) samples[i] = audio[i] / 32768;
+          play(s, buffer, "original");
+        } else {
+          // Each sender finishes one translation before sending their next caption.
+          const box = s.latest;
+          s.ctx
+            .decodeAudioData(data.slice(1))
+            .then((buffer) => {
+              play(s, buffer, "voice");
+              replayButton(s, box, "Translation", buffer);
+            })
+            .catch(() => {
+              if (s === active)
+                el("notice").textContent =
+                  "Could not play this phrase. Read the caption below.";
+            });
+        }
+        return;
+      }
+      const m = JSON.parse(data);
+      if (m.type === "ready") el("state").textContent = "Waiting";
+      if (m.type === "connected") {
+        s.paired = true;
+        s.voice = m.voice;
+        el("state").textContent = "Connected";
+        el("pair").textContent = langNames[s.lang] + " ↔ " + langNames[m.lang];
+        el("hear").checked = !m.voice;
+        el("mode").textContent = m.voice
+          ? "Translated speech and captions on."
+          : "Original speech and translated captions on.";
+      }
+      if (m.type === "draft") el("draft").textContent = m.text;
+      if (m.type === "notice") el("notice").textContent = m.text;
+      if (m.type === "line") {
+        const box = document.createElement("article"),
+          who = document.createElement("small"),
+          src = document.createElement("div"),
+          tgt = document.createElement("b");
+        if (m.mine) box.className = "mine";
+        else el("draft").textContent = "";
+        who.textContent = m.mine ? "You · sent to partner" : "Partner";
+        src.textContent = m.text;
+        tgt.textContent = m.translation;
+        tgt.lang = m.target || s.lang;
+        box.append(who, src, tgt);
+        const history = el("history");
+        history.prepend(box);
+        if (!m.mine) {
+          s.latest = box;
+          rememberOriginal(s, box, m.onset, m.last);
+        }
+        if (history.childElementCount > 12) history.lastElementChild.remove();
+      }
+    }
+    el("join").onclick = async () => {
+      if (active || !el("consent").checked) return;
+      const s = (active = {
+        lang: el("lang").value,
+        voiceOK: el("voice").checked,
+        muted: false,
+        frames: new Map(),
+        frame: 0,
+      });
+      el("notice").textContent = "";
+      el("state").textContent = "Connecting…";
+      el("setup").hidden = true;
+      el("during").hidden = false;
+      el("pair").textContent = "Waiting for your partner…";
+      el("mode").textContent = "Use the other invite on your partner’s device.";
+      el("mute").textContent = "Mute mic";
+      el("mute").setAttribute("aria-pressed", "false");
+      try {
+        s.ctx = new AudioContext();
+        await s.ctx.resume();
+        if (s !== active) return;
+        const media = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
+        });
+        if (s !== active) {
+          media.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        s.media = media;
+        media.getAudioTracks()[0].onended = () =>
+          stop(s, "Microphone disconnected.");
+        await s.ctx.audioWorklet.addModule("/mic.js");
+        if (s !== active) return;
+        s.mic = new AudioWorkletNode(s.ctx, "call-mic", { numberOfOutputs: 0 });
+        s.input = s.ctx.createMediaStreamSource(media);
+        s.input.connect(s.mic);
+        const ws = (s.ws = new WebSocket(
+          (location.protocol === "https:" ? "wss://" : "ws://") +
+            location.host +
+            "/call",
+        ));
+        ws.binaryType = "arraybuffer";
+        ws.onopen = () =>
+          ws.send(
+            JSON.stringify({
+              token,
+              consent: true,
+              lang: s.lang,
+              voice: s.voiceOK,
+            }),
+          );
+        ws.onmessage = (e) => receive(s, e.data);
+        ws.onclose = (e) =>
+          stop(
+            s,
+            e.reason || "Disconnected. Rejoin or request a fresh invite.",
+          );
+        s.mic.port.onmessage = (e) => {
+          if (
+            s === active &&
+            s.paired &&
+            ws.readyState === WebSocket.OPEN &&
+            ws.bufferedAmount < 64000
+          )
+            ws.send(s.muted ? new ArrayBuffer(2560) : e.data);
+        };
+      } catch (e) {
+        stop(
+          s,
+          e.name === "NotAllowedError"
+            ? "Allow microphone access in your browser and try again."
+            : "Audio unavailable. Use a current Chrome or Safari browser.",
+        );
+      }
+    };
+    el("mute").onclick = () => {
+      const s = active;
+      if (!s) return;
+      s.muted = !s.muted;
+      s.media?.getAudioTracks().forEach((t) => (t.enabled = !s.muted));
+      el("mute").textContent = s.muted ? "Unmute mic" : "Mute mic";
+      el("mute").setAttribute("aria-pressed", String(s.muted));
+    };
+    el("end").onclick = () => stop(active, "");
+    window.addEventListener("pagehide", () => stop(active, ""));
+  </script>
+</html>

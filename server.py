@@ -111,13 +111,21 @@ def warmup_review():
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self, *args):
+        if "--demo-child" not in sys.argv:
+            super().log_request(*args)
+
     def respond(self, body, mime, status=200):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except ConnectionError:
+            # A caller may hang up while synthesis is finishing.
+            self.close_connection = True
 
     def do_GET(self):
         if self.path == "/":
@@ -308,12 +316,19 @@ if __name__ == "__main__":
             if gpu and "--hybrid" in sys.argv:
                 args.append("--hybrid")
             threading.Thread(target=warmup_pairs, daemon=True).start()
-            worker = subprocess.Popen([str(runtime), str(ROOT / "live_asr.py"), *args], cwd=ROOT)
+            worker = subprocess.Popen([str(runtime), str(ROOT / "live_asr.py"), *args], cwd=ROOT, stdin=subprocess.DEVNULL)
         if gpu:
             # Prepare the fallback during streaming startup, outside the HTTP loop.
             threading.Thread(target=warmup_review, daemon=True).start()
         if "--no-translation" not in sys.argv:
             translator.start(gpu)
+        if "--demo-child" in sys.argv:
+            # The demo launcher owns this child. Shut down all model workers
+            # normally on pipe EOF, even if its console was closed.
+            def watch_parent():
+                sys.stdin.buffer.read(1)
+                http.shutdown()
+            threading.Thread(target=watch_parent, daemon=True).start()
         http.serve_forever()
     except KeyboardInterrupt:
         pass

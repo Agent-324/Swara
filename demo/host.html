@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <link rel="icon" href="data:," /><title>Swara · Host</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 4vh auto;
+      max-width: 820px;
+      padding: 0 20px;
+      background: #f4f7f5;
+      color: #143d39;
+      font: 16px/1.5 system-ui;
+    }
+    h1 {
+      font-size: 36px;
+      letter-spacing: -1.5px;
+      margin: 8px 0;
+    }
+    h2 {
+      margin: 0;
+    }
+    small {
+      font-weight: 650;
+      color: #146957;
+    }
+    main {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    article {
+      flex: 1 1 300px;
+      background: white;
+      border: 1px solid #d4e0db;
+      border-radius: 18px;
+      padding: 20px;
+      text-align: center;
+    }
+    img {
+      display: block;
+      width: min(100%, 275px);
+      margin: auto;
+    }
+    button,
+    a {
+      font: inherit;
+      display: inline-block;
+      text-decoration: none;
+      border: 1px solid #b4cfca;
+      border-radius: 10px;
+      background: white;
+      color: inherit;
+      cursor: pointer;
+      padding: 9px 14px;
+      margin: 4px;
+    }
+    a {
+      background: #06584d;
+      color: white;
+    }
+    #stop {
+      color: #a53030;
+      border-color: #d9bbb8;
+      margin: 0;
+    }
+  </style>
+  <small
+    >SWARA / HOST &nbsp; · &nbsp; NETWORK_MODE &nbsp; · &nbsp; VOICE_MODE</small
+  >
+  <h1>Invite two callers</h1>
+  <p>
+    Each person uses a different card. Scan the QR code on a phone or join here.
+    Use headphones and choose the language you speak. Keep this laptop awake.
+  </p>
+  <main>ROOM_CARDS</main>
+  <p>
+    Anyone with a link can take its seat. Share only with your test partner.
+    Invites expire after two hours or when you stop. Close any previous call
+    before switching partners.
+  </p>
+  <button id="stop">Stop session</button>
+  <span role="status" id="notice"></span>
+  <script>
+    const statusLine = document.getElementById("notice");
+    for (const b of document.querySelectorAll("[data-link]"))
+      b.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(b.dataset.link);
+          statusLine.textContent = "Invitation copied.";
+        } catch {
+          prompt("Copy this private invitation", b.dataset.link);
+        }
+      };
+    document.getElementById("stop").onclick = async () => {
+      try {
+        const response = await fetch("/stop", {
+          method: "POST",
+          headers: { "X-Stop": "STOP_TOKEN" },
+        });
+        if (!response.ok) throw Error();
+        document.querySelector("main").remove();
+        statusLine.textContent = "Session stopped.";
+      } catch {
+        statusLine.textContent =
+          "Check the Swara terminal. Ctrl+C stops the host.";
+      }
+    };
+  </script>
+</html>

@@ -1,5 +1,36 @@
 # Swara · Voice call translator
 
+## Two-person phone demo
+
+1. On the configured Windows laptop, plug in power and double-click
+   [project-day.cmd](project-day.cmd). Give the models and HTTPS link a minute.
+   The host page opens automatically at http://127.0.0.1:8779. Check for **Voice ready**.
+2. Each person scans a **different** QR code in Chrome or Safari. You can also
+   join from the laptop. Use headphones and keep the call tab in the foreground.
+3. Select your own language and allow the microphone. Both callers must opt in
+   to voice imitation for translated playback. Otherwise the call uses original
+   audio and translated captions. Wait for **Connected** before speaking.
+4. Try English and Malayalam first. Take turns speaking short sentences with
+   pauses. Compare **Original** and **Translation** on the received captions
+   for clarity, identity, emotion and pace. The buttons show clip lengths.
+5. **End call** disconnects both people and clears their on-screen history.
+   **Stop session** on the laptop invalidates both invites. Restart to change
+   partners. Invites can be reused until stopped or the two-hour timeout.
+
+The laptop runs recognition, translation and synthesis. Internet access is
+required for the temporary [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+Audio and captions pass through Cloudflare and the host laptop. Anyone with an
+invite can take its seat. Only share privately and avoid sensitive conversations.
+Audio for replay is kept in browser memory during the call. The host dashboard
+and model endpoints stay on loopback. No Azure or AWS account is needed.
+
+If campus Wi-Fi blocks the tunnel, try a phone hotspot. For a laptop-only test,
+run `project-day.cmd --local` and open both seats locally. Use headphones and
+mute the idle tab. The first run uses `uv` to install the demo dependencies
+and downloads a checksum-verified Windows x64 tunnel client for online calls.
+
+## Standard local app
+
 On the configured Windows laptop, run `start.cmd` and open
 [the local app](http://127.0.0.1:8765/). Use `start.cmd --cpu` to force
 CPU inference. Stop the old server with Ctrl+C before switching modes.
