@@ -11,7 +11,51 @@ On the configured Windows setup, the worker uses the same torch installation as 
 - Duration follows the reference with up to 65% extra time for dense Malayalam translations and 60% for other targets. Malayalam assigns separate frame ranges to reference and translated tokens so the translated text starts at the acoustic boundary. The other languages keep ZipVoice’s original token allocation. Praat adjusts voiced pitch trends by up to 3 semitones when both pitch tracks are reliable enough. Emphasis follows the original energy envelope, including attack and release, with adjustments limited to 4 dB. Unvoiced speech can bypass pitch adjustment.
 - A separate playback queue accepts up to two pending turns. Captions continue on synthesis errors, missing audio, overloaded playback or references outside 0.2–10 seconds. Changing targets, disabling voice or hanging up stops queued playback. This is a single-listener prototype.
 
-### Updated WebRTC call check
+### Malayalam adaptation and delivery
+
+The live worker caches its resampling filter and the eight-step solver schedule. It reuses the guidance inputs within each phrase and avoids inspecting CUDA scalars on each step. The original step count and guidance weights stay fixed. In the optional expressive mode, voiced pitch follows a 90 ms window on the voiced track, with the previous three-semitone limit. A short filter smooths loudness in decibels, with the existing four-decibel gain limit. Use `--base-voice` on the server to compare with the previous worker.
+
+The offline trainer learns additive Malayalam character embeddings using flow matching. It freezes the decoder, encoder, original embeddings and vocoder. The optional worker path appends the learned rows once and maps only Malayalam target tokens to them. Reference tokens, English inside a Malayalam sentence and other target languages keep the original rows. A missing or invalid adapter falls back to the stock embeddings. Neither path adds a second synthesis pass.
+
+The full experiment used 1,152 short recordings from 275 speakers, about 76 minutes from [AI4Bharat IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). It excludes non-training speakers and recording hashes in the two local manifests. The trainer normalizes text, resamples audio and filters by duration and text density. Use the first and second panel preparation commands in [the acoustic experiment](../docs/acoustic-encoder.md). No caller recordings are required. Audio, manifests and learned weights stay local.
+
+For the paired evaluation, prepare the six synthetic Indian-language references and English clips used by the existing TTS panel, the local speaker model, Whisper turbo and stock Shruti language packs. From the project root, after setting up the two Python environments described below, run
+
+```powershell
+$dev = ".venv/Scripts/python.exe"
+$py = ".gama-env/Scripts/python.exe"
+$env:PYTHONPATH = ".asr-panel/tts/deps;."
+$env:HF_HUB_OFFLINE = "1"
+& $py -X utf8 -m tts.adapt --steps 384
+pwsh -NoProfile -File tts/pronunciation-clips.ps1
+& $py -X utf8 tts/paired.py render --repeats 2 --adapter .asr-panel/tts/adaptation/full-ml-8.safetensors --strength 0.5
+& $dev -X utf8 tts/paired.py shruti
+& $dev -X utf8 tts/paired.py judge
+& $py -X utf8 tts/paired.py report
+```
+
+Omit the adapter and strength arguments for a two-way comparison without training. The local outputs in `.asr-panel/tts/delivery-eval` pair reference, base and updated WAVs. With an adapter the renderer adds a third Malayalam sample per sentence. Each round reverses the order on the same speaker, input and translation. The audio checks use the first render. Timings cover all warm renders from input packet to complete WAV, excluding ASR, translation, network and playback.
+
+#### Results on synthetic voices
+
+The default enables only the cached sampler and resampler. In two alternating rounds, all 38 saved default WAVs matched the original byte for byte. Across 76 timed turns per setting, median TTS time went from 209.0 to 200.8 ms and p95 from 332.0 to 324.3 ms. Median time fell for every language. English p95 rose from 335.2 to 341.9 ms on 12 measurements. This small sample cannot establish a latency bound. To check equivalence, run `tts/paired.py render --speed-only --repeats 2` then `tts/paired.py report --speed-only` with the voice interpreter.
+
+Use `--expressive-voice` for the delivery experiment. Use `--experimental-ml-voice` to add the Malayalam adapter to that mode. The latter uses the step 8 checkpoint at half strength, with 31 learned rows from the first 24 recordings by 22 speakers. Larger changes were unreliable. For example, Shruti error rose from 15.2% to 30.0% on 12 development sentences with the step 256 checkpoint at full strength in an earlier configuration. The adapter remains experimental. Reproducing just the early checkpoint requires only `--steps 8`.
+
+The table compares the original with the combined experimental mode in a separate paired run. Each cell shows the original followed by the experiment. The 20 English-to-Malayalam sentences included 12 used during development and eight additional phrases. Other languages reused synthetic panel speakers. These samples cannot establish generalization to human callers.
+
+| Target | Phrases | Speaker cosine | Pitch correlation | Energy correlation | Whisper CER % | Shruti CER % | Median ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Malayalam | 20 | .357 → .350 | .738 → .753 | .311 → .336 | 104.9 → 67.3 | 10.2 → 11.5 | 199.5 → 192.6 |
+| Tamil | 6 | .472 → .461 | .690 → .700 | .493 → .511 | 15.6 → 13.4 | 20.1 → 17.9 | 260.1 → 256.1 |
+| Hindi | 6 | .490 → .503 | .825 → .837 | .376 → .404 | 6.3 → 6.9 | 15.5 → 19.5 | 208.0 → 199.3 |
+| English | 6 | .612 → .599 | .639 → .660 | .396 → .418 | 12.8 → 12.3 | — | 310.8 → 307.1 |
+
+On Malayalam, delivery changes alone produced 86.3% Whisper CER and 14.1% Shruti CER. The small adapter improved both relative to that setting. Compared with the original, Shruti counted seven additional character edits overall. Whisper repeated characters on several clips, so its insertion errors can push CER above 100%. Median per-phrase Whisper CER moved only from 47.1% to 45.2%. These are transcription proxies. A listening study is needed for pronunciation, identity and emotion. Pitch and energy measure delivery, and do not establish emotional fidelity.
+
+The combined experiment had median / p95 of 197.1 / 313.5 ms versus 202.1 / 326.1 ms for the paired baseline. Tamil p95 increased from 326.2 to 332.2 ms. Compare only within runs. A separate worker check returned valid 24 kHz audio in every language matching the experimental renders.
+
+### Previous WebRTC call check
 
 With voice enabled, the local full-phrase pipeline can start Shruti review during a fading 80 ms packet. A confirmed pause is required before requesting translation. Swara reuses identical translation requests within the same turn and context. Final recognition checks the audio boundaries and language again before accepting a review. Synthesis always uses the final reference and text. The four-packet endpoint stays unchanged.
 

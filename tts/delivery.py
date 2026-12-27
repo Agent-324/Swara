@@ -5,7 +5,7 @@ import parselmouth as pm
 from parselmouth.praat import call
 
 
-def transfer_pitch(reference, generated):
+def transfer_pitch(reference, generated, *, expressive=True):
     def pitch_of(sound):
         return sound.to_pitch(time_step=0.01, pitch_floor=70, pitch_ceiling=450)
 
@@ -22,10 +22,14 @@ def transfer_pitch(reference, generated):
     delta = (
         np.interp(np.linspace(0, 1, len(dst)), np.linspace(0, 1, len(src)), src) - dst
     )
+    # Follow shorter inflections while keeping the original range limit.
+    width, weight = (9, 0.93) if expressive else (13, 0.83)
     shift = np.convolve(
-        np.pad(np.clip(delta, -5, 5), 6, mode="edge"), np.ones(13) / 13, mode="valid"
+        np.pad(np.clip(delta, -5, 5), width // 2, mode="edge"),
+        np.ones(width) / width,
+        mode="valid",
     )
-    shift = np.clip(shift * 0.83, -3.0, 3.0)
+    shift = np.clip(shift * weight, -3.0, 3.0)
     if np.max(abs(shift)) < 0.5:
         return generated
     manipulation = call([snd, pitch], "To Manipulation")

@@ -5,6 +5,7 @@ import struct
 import sys
 import wave
 from contextlib import redirect_stdout
+from functools import lru_cache
 
 import numpy as np
 
@@ -21,23 +22,31 @@ def trim(x):
     return x[max(0, active[0] - 6) * 160 : (active[-1] + 7) * 160]
 
 
-def contour(x, rate):
+def contour(x, rate, expressive=True):
     # Low-rate loudness changes can transfer across scripts without mapping
     # individual consonants or imposing hard silence on a different language.
     width = rate // 50
-    rms = np.sqrt(
-        1e-10 + (x[: len(x) // width * width].reshape(-1, width) ** 2).mean(axis=1)
-    )
+    power = (x[: len(x) // width * width].reshape(-1, width) ** 2).mean(axis=1)
+    if expressive:
+        # Smooth in dB so a single loud consonant cannot mask softer neighbours.
+        db = 10 * np.log10(1e-8 + power)
+        smooth = np.convolve(np.pad(db, 3, mode="edge"), EMPHASIS, mode="valid")
+        return smooth - np.median(smooth)
+    rms = np.sqrt(1e-10 + power)
     envelope = np.convolve(np.pad(rms, 4, mode="edge"), np.ones(9) / 9, mode="valid")
     return 20 * np.log10(envelope / np.maximum(np.median(envelope), 1e-6))
 
 
-def shape(ref, generated):
-    source = contour(ref, 16000)
-    dest = contour(generated, 24000)
+EMPHASIS = np.exp(-0.5 * (np.arange(-3, 4) / 1.2) ** 2)
+EMPHASIS /= EMPHASIS.sum()
+
+
+def shape(ref, generated, expressive=True):
+    source = contour(ref, 16000, expressive)
+    dest = contour(generated, 24000, expressive)
     at = np.linspace(0, 1, len(dest))
     guide = np.interp(at, np.linspace(0, 1, len(source)), source)
-    db = np.clip(0.6 * (guide - dest), -4, 4)
+    db = np.clip((0.4 if expressive else 0.6) * (guide - dest), -4, 4)
     x = generated * 10 ** (np.interp(np.linspace(0, 1, len(generated)), at, db) / 20)
     ramp = np.linspace(0, 1, 120)
     x[:120] *= ramp
@@ -63,7 +72,16 @@ def trim_lead(y):
     return y[skip * 120 :]
 
 
-def synthesize(model, packet):
+@lru_cache(maxsize=1)
+def resampler():
+    import torch
+    import torchaudio
+
+    # Match functional.resample on float32 PCM, including kernel precision.
+    return torchaudio.transforms.Resample(16000, 24000, dtype=torch.float32)
+
+
+def synthesize(model, packet, *, expressive=False, cached=True):
     import torch
     import torchaudio
 
@@ -71,14 +89,19 @@ def synthesize(model, packet):
     x = trim(reference)
     if len(x) < 3200:
         raise ValueError("Too short")
-    ref = torchaudio.functional.resample(torch.from_numpy(x.copy()), 16000, 24000)
+    waveform = torch.from_numpy(x.copy())
+    ref = (
+        resampler()(waveform)
+        if cached
+        else torchaudio.functional.resample(waveform, 16000, 24000)
+    )
     seconds = target_seconds(len(x) / 16000, data["translation"], data["target"])
     model.net.forward_text_inference_gt_duration.separate = data["target"] == "ml"
     y = model.speak(ref, data["text"], data["translation"], 8, seconds)
     from .delivery import transfer_pitch
 
     try:
-        adjusted = transfer_pitch(x, y)
+        adjusted = transfer_pitch(x, y, expressive=expressive)
         if np.isfinite(adjusted).all():
             y = adjusted
     except (RuntimeError, ValueError):
@@ -89,7 +112,7 @@ def synthesize(model, packet):
     with wave.open(out, "wb") as wav:
         wav.setparams((1, 2, 24000, 0, "NONE", ""))
         wav.writeframes(
-            (shape(reference, trim_lead(y)) * 32767).astype("<i2").tobytes()
+            (shape(reference, trim_lead(y), expressive) * 32767).astype("<i2").tobytes()
         )
     return out.getvalue()
 
@@ -107,6 +130,14 @@ def main(pipe):
     warm = torch.sin(torch.arange(48000) * 0.05)
     graph = device == "cuda" and "--eager" not in sys.argv
     model.net.forward_text_inference_gt_duration = TextCondition(model.net, graph)
+    cached = "--base" not in sys.argv
+    expressive = cached and (
+        "--expressive" in sys.argv or "--experimental-ml" in sys.argv
+    )
+    if cached:
+        from .sampler import VoiceSampler
+
+        model.net.solver.sample = VoiceSampler(model.net.solver, device)
     if graph:
         solver = model.net.solver.model
         original = solver.model_func
@@ -121,6 +152,10 @@ def main(pipe):
                 model.net, False
             )
             torch.cuda.empty_cache()
+    if expressive and "--experimental-ml" in sys.argv:
+        from .pronunciation import configure
+
+        configure(model)
     # Exercise resampling, pitch extraction and WAV encoding before the first
     # caller. The synthetic calibration signal never reaches playback.
     calibration = (np.sin(np.arange(48000) * 0.075) * 0.1).astype("<f4")
@@ -128,6 +163,8 @@ def main(pipe):
         model,
         b'{"text":"Can you hear me?","translation":"Yes I can.","target":"en"}\n'
         + calibration.tobytes(),
+        expressive=expressive,
+        cached=cached,
     )
     pipe.write(b"READY")
     pipe.flush()
@@ -136,7 +173,7 @@ def main(pipe):
         (size,) = struct.unpack("<I", header)
         packet = stream.read(size)
         try:
-            result = synthesize(model, packet)
+            result = synthesize(model, packet, expressive=expressive, cached=cached)
         except (RuntimeError, ValueError, IndexError, AssertionError):
             result = b""
         pipe.write(struct.pack("<I", len(result)) + result)

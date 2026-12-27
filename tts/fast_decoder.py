@@ -64,11 +64,14 @@ class TextCondition:
         self.encode = FastDecoder(encode, 160) if use_graph else encode
         # The single-flight worker sets this for every turn, including after errors.
         self.separate = False
+        self.malayalam = {}
 
     def __call__(self, tokens, features_lens, prompt_tokens, prompt_features_lens):
         prompt, target = prompt_tokens[0], tokens[0]
         if not prompt or not target:
             raise ValueError("No supported text tokens")
+        if self.separate and self.malayalam:
+            target = [self.malayalam.get(i, i) for i in target]
         device = features_lens.device
         ids = torch.tensor([prompt + target + [self.net.pad_id]], device=device)
         mask = torch.zeros_like(ids, dtype=torch.bool)
@@ -85,7 +88,7 @@ class TextCondition:
         return embed.index_select(1, select), mask.new_zeros((1, len(index)))
 
 
-def accelerate(net):
+def inference_activations(net):
     from zipvoice.models.modules.scaling import SwooshL, SwooshR
 
     # Same activations without a CPU scalar upload on every layer.
@@ -98,6 +101,10 @@ def accelerate(net):
             layer.forward = lambda x: (
                 torch.logaddexp(x.new_zeros(()), x - 4.0) - 0.08 * x - 0.035
             )
+
+
+def accelerate(net):
+    inference_activations(net)
     m = net.solver.model
     short = FastDecoder(m.model_func, 512)
     long = FastDecoder(m.model_func, 768)

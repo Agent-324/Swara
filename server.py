@@ -276,6 +276,12 @@ if __name__ == "__main__":
     voice = LocalVoice(runtime, gpu)
     if "--eager-voice" in sys.argv:
         voice.command.append("--eager")
+    if "--base-voice" in sys.argv:
+        voice.command.append("--base")
+    elif "--experimental-ml-voice" in sys.argv:
+        voice.command.append("--experimental-ml")
+    elif "--expressive-voice" in sys.argv:
+        voice.command.append("--expressive")
     live_ready = threading.Event()
     if gemini_key:
         try:
