@@ -11,6 +11,27 @@ On the configured Windows setup, the worker uses the same torch installation as 
 - Duration follows the reference with up to 65% extra time for dense Malayalam translations and 60% for other targets. Malayalam assigns separate frame ranges to reference and translated tokens so the translated text starts at the acoustic boundary. The other languages keep ZipVoice’s original token allocation. Praat adjusts voiced pitch trends by up to 3 semitones when both pitch tracks are reliable enough. Emphasis follows the original energy envelope, including attack and release, with adjustments limited to 4 dB. Unvoiced speech can bypass pitch adjustment.
 - A separate playback queue accepts up to two pending turns. Captions continue on synthesis errors, missing audio, overloaded playback or references outside 0.2–10 seconds. Changing targets, disabling voice or hanging up stops queued playback. This is a single-listener prototype.
 
+### English ↔ Malayalam listening room
+
+Open `.asr-panel/tts/bilingual/listen.html` after rendering. All audio is local. Four English-speaking actors each read a line with two intended emotions. Six other speakers supply conversational Malayalam. Each input has a fixed translation. Both engines receive the same transcript, target, audio prompt and requested duration at eight steps. The optional pitch and emphasis control compares each raw render with its postprocessed version. The test excludes the ASR and translation services. It cannot measure live latency.
+
+The page holds the A/B order constant for an actor's two takes and across delivery settings. Rate intelligibility, identity, emotion and rhythm independently. Mark missing words, fast speech, noise or emotional mismatch per output. Save ratings exports a local JSON file with the order. Browser storage on local files is browser dependent. Durations are measured between the first and last active 10 ms energy windows and include internal pauses. Short speech can reflect missing words. Noise can distort these boundaries.
+
+The English samples are volume-matched excerpts of acted recordings from [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D) by Cao et al. The Malayalam prompts are the six held-out [AI4Bharat IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) controls below. Keep original recordings, generated clips, transcripts and judgments out of version control.
+
+To repeat with authorized recordings, prepare the local file `.asr-panel/tts/bilingual/plan.json` as an array of five-element arrays. Each contains a relative WAV path, source words, fixed target words, target language and a performance label. Start with pairs of English takes from the same actor with identical words and translation, target `ml` and CREMA-D emotion codes. End with individual Malayalam clips targeting `en`, labeled `conversation`. Run from the project root with the local TTS and ASR dependencies installed.
+
+```powershell
+$env:PYTHONPATH = ".asr-panel/tts/deps;."
+$env:HF_HUB_OFFLINE = "1"
+& .gama-env/Scripts/python.exe -X utf8 tts/bilingual.py render
+& .venv/Scripts/python.exe -X utf8 tts/bilingual.py build
+& .gama-env/Scripts/python.exe -X utf8 tts/bilingual_score.py
+& .venv/Scripts/python.exe -X utf8 tts/bilingual_score.py --asr
+```
+
+In the initial guided run, Shruti counted 30 vs 50 edits in 214 Malayalam characters for DhVaani vs Dhee. Whisper counted 30 vs 108 edits in 207 English characters. Whisper repeatedly hallucinated long sequences on Malayalam, making its Malayalam totals unreliable. Mean speaker cosine was .205 vs .195 into Malayalam and .393 vs .435 into English. Pitch correlation was .308 vs .431 into Malayalam and .408 vs .567 into English. These small, mixed results need human listening. Acoustic measures do not establish emotional fidelity.
+
 ### Human-reference listening test
 
 The listening page opens on human Malayalam speech when local controls are available. The source comes from held-out [AI4Bharat IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) recordings ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). DhVaani and Dhee-Indic-F5 both resynthesize the original words at eight steps with the same reference and requested duration. One constant gain per clip reduces loudness differences. This checks how each model reproduces the recorded utterance. It cannot establish cross-language quality, translation accuracy or live latency. The offline comparison leaves the live engine unchanged.

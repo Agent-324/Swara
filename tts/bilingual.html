@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swara · English ↔ Malayalam</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 20px;max-width:960px;background:#f3f5f2;color:#163735;font:15px/1.48 system-ui}
+header,nav,footer,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.04em}header{border-bottom:1px solid #cad7d0;padding-bottom:12px}
+h1{font-size:clamp(23px,4vw,32px);line-height:1.2;letter-spacing:-.04em;margin:18px 0 6px}p{margin:6px 0 14px}
+select,button{font:inherit;max-width:100%;background:white;border:1px solid #c4d1ca;border-radius:9px;color:#173d39;padding:8px 12px;cursor:pointer}
+button:hover,select:hover{border-color:#168677}button[aria-pressed=true],#next{background:#075b51;color:white;border-color:#075b51}
+nav{justify-content:start;margin:14px 0}nav select{flex:auto}article{background:white;border-radius:16px;border:1px solid #dce4df;padding:15px 18px;min-width:0}
+#refbox{background:#e1eeea;border-color:#c5dcd7}article strong,.tag{color:#15645c;font-size:12px;letter-spacing:.07em;text-transform:uppercase}
+audio{width:100%;height:40px;display:block;margin:9px 0}#refbox audio{margin-bottom:0}
+#target{font-size:19px;font-weight:550;margin:5px 0 12px}#source{font-size:17px;margin:6px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+small,.sub{font-size:13px;color:#4f6763}.issue{display:flex;flex-wrap:wrap;gap:4px 11px;margin-top:6px}label{font-size:13px;display:flex;align-items:center;gap:3px;cursor:pointer}
+input{accent-color:#00695c}#ratings{margin:12px 0;display:grid;gap:6px}
+.rating{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.rating span{flex:1;font-weight:550}.rating button{min-width:72px;padding:5px 10px;font-size:14px}
+footer{margin:16px 0 8px}#result{font-size:14px;color:#13514a;font-weight:550}
+details{border-top:1px solid #cbd7cf;padding-top:10px;margin-top:14px}summary{cursor:pointer}a{color:#16675f}
+@media(max-width:640px){body{padding:12px}.grid{grid-template-columns:1fr}.rating span{min-width:100%}.rating button{min-width:0;flex:auto;padding:6px}article{padding:12px}nav{gap:6px}}
+</style>
+<main>
+<header><span class="brand">Swara <span style="color:#47897d">/</span> Listening room</span><span id="count" class="sub"></span></header>
+<h1>Does it sound like the same person?</h1>
+<p>Listen to the original, then compare the two translations. Both voices were given the same text.</p>
+<nav>
+<select id="direction" aria-label="Direction"><option value="ml">English → Malayalam</option><option value="en">Malayalam → English</option></select>
+<select id="sample" aria-label="Source clip"></select>
+<select id="delivery" aria-label="Delivery"><option value="-guided">Pitch &amp; emphasis on</option><option value="">Model alone</option></select>
+</nav>
+<article id="refbox"><div class="row"><strong>Original · human recording</strong><span class="sub" id="refSpan"></span></div>
+<p id="source"></p><audio controls id="ref"></audio></article>
+<div class="row" style="margin-top:15px"><span class="tag">Intended translation</span><button id="contrast">Same speaker · other take</button></div>
+<p id="target"></p>
+<section class="grid" id="clips"></section>
+<section id="ratings"></section>
+<footer><button id="reveal">Reveal models</button><button id="download">Save ratings</button><button id="next">Next clip →</button></footer>
+<p id="result" aria-live="polite"></p>
+<small id="storage"></small>
+<details><summary>About this test and the timing</summary>
+<p>These are fixed translations for a listening test. Recognition, automatic translation and network latency are excluded. Duration estimates cover the first to last 10 ms window above an energy threshold, including pauses. A short result can mean a cutoff. Noise can affect the estimate.</p>
+<p>Original English recordings are acted speech from <a href="https://github.com/CheyneyComputerScience/CREMA-D">CREMA-D</a>. Adjacent takes feature one actor saying the same sentence with different emotions. The emotion labels describe the intended performance. The conversational Malayalam clips come from <a href="https://huggingface.co/datasets/ai4bharat/IndicVoices">AI4Bharat IndicVoices</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Clips are trimmed and volume matched. Neither voice is a human translation.</p>
+<p>Order is randomized per speaker and kept across both takes and delivery modes. Save ratings downloads a local JSON file including model identities. Nothing is sent to a server.</p>
+</details></main>
+<script>
+const data=/*DATA*/[];
+const by=id=>document.getElementById(id);
+const pick=by("sample"),dir=by("direction"),fx=by("delivery");
+const fields=["Words missing or jumbled","Too fast","Robotic noise","Wrong emotion"];
+const axes=["Clarity","Speaker identity","Emotion","Rhythm & pauses"];
+const labels=["A","B","Tie","Neither"];
+const names={dh:"DhVaani",dhee:"Dhee-Indic-F5"};
+const takes={HAP:"happy",ANG:"angry",SAD:"sad",NEU:"neutral",FEA:"fearful"};
+const key="swara-bilingual-v2-"+data.map(r=>r.id+r.lang+r.spans.ref).join("-");
+let store={};try{store=JSON.parse(localStorage.getItem(key))||{}}catch{}
+let row,entry,versions,shown=false;
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(store));by("storage").textContent="Choices saved in this browser. Use Save ratings to keep a separate copy."}
+ catch{by("storage").textContent="Choices are in this tab only. Save ratings before closing."}
+}
+for(const side of ["A","B"]){
+ const box=document.createElement("article");
+ box.innerHTML='<div class="row"><strong>Voice '+side+'</strong><small id="span'+side+'"></small></div><audio controls id="'+side+'"></audio><div class="issue"></div>';
+ for(const field of fields){
+  const label=document.createElement("label"),c=document.createElement("input");c.type="checkbox";
+  c.onchange=()=>{entry.issues[side][field]=c.checked;save()};
+  label.append(c,field);box.querySelector(".issue").append(label)
+ }
+ by("clips").append(box)
+}
+const audio=[...document.querySelectorAll("audio")];
+audio.forEach(a=>a.onplay=()=>audio.forEach(b=>{if(a!==b)b.pause()}));
+function paint(){
+ by("ratings").replaceChildren();
+ for(const axis of axes){
+  const group=document.createElement("div");group.className="rating";
+  const title=document.createElement("span");title.textContent=axis;group.append(title);
+  for(const label of labels){
+   const button=document.createElement("button");button.textContent=label;button.setAttribute("aria-label",axis+" · "+label);
+   button.setAttribute("aria-pressed",String(entry.ratings[axis]===label));
+   button.onclick=()=>{if(entry.ratings[axis]===label)delete entry.ratings[axis];else entry.ratings[axis]=label;save();paint()};
+   group.append(button)
+  }
+  by("ratings").append(group)
+ }
+}
+function show(){
+ row=data[Number(pick.value)];
+ const mate=dir.value==="ml"?data[Number(pick.value)^1]:null;
+ const previous=mate&&mate.src===row.src?store[mate.id]?.order:null;
+ const state=store[row.id]??={order:previous??(Math.random()<.5?["dh","dhee"]:["dhee","dh"])};
+ versions=state.order;
+ entry=state[fx.value||"raw"]??={ratings:{},issues:{A:{},B:{}}};
+ by("count").textContent="Clip "+(pick.selectedIndex+1)+" of "+pick.length;
+ by("contrast").hidden=row.lang!=="ml";
+ by("source").textContent=row.src;by("source").lang=row.lang==="ml"?"en":"ml";
+ by("target").textContent=row.tgt;by("target").lang=row.lang;
+ by("ref").src=row.id+".ref.wav";by("refSpan").textContent=row.spans.ref.toFixed(2)+" s";
+ ["A","B"].forEach((side,i)=>{
+  const mode=versions[i]+fx.value,seconds=row.spans[mode],diff=seconds-row.spans.ref;
+  by(side).src=row.id+"."+mode+".wav";
+  by("span"+side).textContent=seconds.toFixed(2)+" s · "+(Math.abs(diff)<.01?"same span":Math.abs(diff).toFixed(2)+" s "+(diff<0?"shorter":"longer"));
+  by(side).parentElement.querySelectorAll("input").forEach((c,j)=>c.checked=!!entry.issues[side][fields[j]])
+ });
+ shown=false;by("result").textContent="";by("reveal").textContent="Reveal models";paint();save()
+}
+function populate(){
+ pick.replaceChildren();
+ data.forEach((r,i)=>{
+  if(r.lang===dir.value){
+   const n=pick.length;
+   pick.add(new Option(dir.value==="ml"?"Speaker "+(Math.floor(n/2)+1)+" · Take "+(n%2+1):"Speaker "+(n+1),i))
+  }
+ });
+ show()
+}
+by("reveal").onclick=()=>{
+ shown=!shown;by("reveal").textContent=shown?"Hide models":"Reveal models";
+ by("result").textContent=shown?"A · "+names[versions[0]]+"    /    B · "+names[versions[1]]+(takes[row.emotion]?"    /    Source performance · "+takes[row.emotion]:""):""
+};
+by("contrast").onclick=()=>{pick.selectedIndex=pick.selectedIndex^1;show()};
+by("next").onclick=()=>{if(pick.selectedIndex===pick.length-1){dir.selectedIndex=1-dir.selectedIndex;populate()}else{pick.selectedIndex++;show()}};
+by("download").onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(store,null,2)],{type:"application/json"}));
+ const link=document.createElement("a");link.href=url;link.download="swara-listening-ratings.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+dir.onchange=populate;pick.onchange=fx.onchange=show;
+populate();
+// Open on contrasting readings of the same line when available.
+if(pick.length>=4){pick.selectedIndex=2;show()}
+</script>
+</html>
