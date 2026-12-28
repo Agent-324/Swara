@@ -203,7 +203,6 @@
       if (!s || s !== active) return;
       active = null;
       s.frames.clear();
-      s.latest = null;
       s.media?.getTracks().forEach((t) => t.stop());
       s.mic?.disconnect();
       s.ws?.close();
@@ -229,7 +228,11 @@
         s[kind] < ctx.currentTime ||
         s[kind] > ctx.currentTime + (original ? 0.5 : 12)
       ) {
-        if (!original && s[kind] > ctx.currentTime + 12) return;
+        if (!original && s[kind] > ctx.currentTime + 12) {
+          el("notice").textContent =
+            "Playback is behind. Tap Translation to hear this phrase.";
+          return;
+        }
         s[kind] = ctx.currentTime + (original ? 0.12 : 0.015);
       }
       node.start(s[kind]);
@@ -252,7 +255,7 @@
       box.append(button);
     }
     function rememberOriginal(s, box, start, end) {
-      if (!s.voice || !start || end < start || end - start >= 375) return;
+      if (!s.voiceEnabled || !start || end < start || end - start >= 375) return;
       const speech = s.ctx.createBuffer(1, 1280 * (end - start + 1), 16000);
       const output = speech.getChannelData(0);
       for (let n = start; n <= end; n++) {
@@ -268,7 +271,7 @@
       if (typeof data !== "string") {
         if (new Uint8Array(data)[0] === 0) {
           const audio = new Int16Array(data.slice(1));
-          if (s.voice) {
+          if (s.voiceEnabled) {
             s.frames.set(++s.frame, audio);
             s.frames.delete(s.frame - 400);
           }
@@ -278,10 +281,10 @@
           for (let i = 0; i < audio.length; i++) samples[i] = audio[i] / 32768;
           play(s, buffer, "original");
         } else {
-          // Each sender finishes one translation before sending their next caption.
-          const box = s.latest;
-          s.ctx
-            .decodeAudioData(data.slice(1))
+          const last = new DataView(data).getUint32(1, true);
+          const box = el("history").querySelector(`article[data-turn="${last}"]`);
+          s.decoding = s.decoding
+            .then(() => s.ctx.decodeAudioData(data.slice(5)))
             .then((buffer) => {
               play(s, buffer, "voice");
               replayButton(s, box, "Translation", buffer);
@@ -298,7 +301,7 @@
       if (m.type === "ready") el("state").textContent = "Waiting";
       if (m.type === "connected") {
         s.paired = true;
-        s.voice = m.voice;
+        s.voiceEnabled = m.voice;
         el("state").textContent = "Connected";
         el("pair").textContent = langNames[s.lang] + " ↔ " + langNames[m.lang];
         el("hear").checked = !m.voice;
@@ -323,7 +326,7 @@
         const history = el("history");
         history.prepend(box);
         if (!m.mine) {
-          s.latest = box;
+          box.dataset.turn = m.last;
           rememberOriginal(s, box, m.onset, m.last);
         }
         if (history.childElementCount > 12) history.lastElementChild.remove();
@@ -334,6 +337,7 @@
       const s = (active = {
         lang: el("lang").value,
         voiceOK: el("voice").checked,
+        decoding: Promise.resolve(),
         muted: false,
         frames: new Map(),
         frame: 0,

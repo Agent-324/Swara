@@ -25,6 +25,7 @@ from tts.service import LocalVoice, MAX_REQUEST
 ROOT = Path(__file__).resolve().parent
 gemini_key = os.environ.pop("GEMINI_API_KEY", "").strip()
 gpu = "--cpu" not in sys.argv and ctranslate2.get_cuda_device_count() > 0
+demo_child = "--demo-child" in sys.argv
 backend = "turbo" if gpu and (ROOT / "turbo/ready").exists() else "model"
 model = None
 decoder = threading.Lock()
@@ -42,8 +43,10 @@ def recognize(samples, language):
     if not language.endswith("-native"):
         with decoder:
             if model is None:
+                # Leave room for the speech synthesizer on laptop GPUs.
+                precision = "int8_float16" if demo_child else "float16"
                 model = WhisperModel(str(ROOT / backend), device="cuda" if gpu else "cpu",
-                                     compute_type="float16" if gpu else "int8", cpu_threads=6,
+                                     compute_type=precision if gpu else "int8", cpu_threads=6,
                                      local_files_only=True)
     automatic = language == "auto"
     if automatic:
@@ -305,6 +308,8 @@ if __name__ == "__main__":
     try:
         if runtime.exists() and (ROOT / "gama/model.nemo").exists():
             args = [] if gpu else ["--cpu"]
+            if demo_child:
+                args.append("--demo-child")
             if "--route-confidence" in sys.argv:
                 args.append("--route-confidence")
             if "--fast-shruti" in sys.argv:

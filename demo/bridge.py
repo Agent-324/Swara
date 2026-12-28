@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import struct
 import time
 from collections import deque
 
@@ -39,6 +40,7 @@ class Participant:
         self.frames = deque(maxlen=400)
         self.number = 0
         self.turns = asyncio.Queue(maxsize=3)
+        self.speech = asyncio.Queue(maxsize=3)
         self.previous = None
         self.updated = 0
         self.peer = None
@@ -87,12 +89,12 @@ class Participant:
                 await self.peer.ws.send_json(
                     {"type": "notice", "text": "Catching up. Pause between sentences."}
                 )
-                continue
-            self.turns.put_nowait(
+            # Apply backpressure instead of throwing away an entire phrase.
+            await self.turns.put(
                 (text, samples, result.get("onset"), result.get("last"))
             )
 
-    async def translate(self, session, lock):
+    async def translate(self, session):
         while True:
             draft, samples, onset, last = await self.turns.get()
             peer = self.peer
@@ -127,19 +129,27 @@ class Participant:
             line = {"type": "line", "onset": onset, "last": last, **self.previous}
             await peer.ws.send_json(line)
             await self.ws.send_json({**line, "mine": True})
-            if not (peer.voice and self.voice):
-                continue
+            if peer.voice and self.voice:
+                await self.speech.put((last, self.previous, samples))
+
+    async def synthesize(self, session, lock):
+        # Keep the single DhVaani worker ordered, but release translation
+        # immediately so the next caption never waits on the previous WAV.
+        while True:
+            last, turn, samples = await self.speech.get()
+            peer = self.peer
             try:
-                if not 3200 * 4 <= len(samples) <= 16000 * 4 * 10:
+                if not last or not 3200 * 4 <= len(samples) <= 16000 * 4 * 10:
                     raise ValueError("Reference duration")
                 packet = (
-                    json.dumps(self.previous, ensure_ascii=False).encode()
+                    json.dumps(turn, ensure_ascii=False).encode()
                     + b"\n"
                     + samples
                 )
                 async with lock:
                     wav = await post(session, "/speak", packet, 15)
-                await peer.ws.send_bytes(b"\x01" + wav)
+                # Match the caption even if the next turn is already visible.
+                await peer.ws.send_bytes(struct.pack("<BI", 1, last) + wav)
             except (ClientError, OSError, ValueError, KeyError, TimeoutError):
                 await peer.ws.send_json(
                     {
@@ -157,7 +167,8 @@ class Participant:
                 for fn in (
                     self.send_audio(asr),
                     self.captions(asr),
-                    self.translate(session, lock),
+                    self.translate(session),
+                    self.synthesize(session, lock),
                 )
             ]
             try:

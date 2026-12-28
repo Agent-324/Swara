@@ -18,8 +18,9 @@ def load_detector():
 
 class Gate:
     """One recurrent state per socket. Packet indices refer to original input time."""
-    def __init__(self, detector):
+    def __init__(self, detector, *, live_call=False):
         self.detector = detector
+        self.live_call = live_call
         self.h = np.zeros((1, 1, 128), dtype=np.float32)
         self.c = self.h.copy()
         self.pending = np.zeros(64, dtype=np.float32)
@@ -66,6 +67,12 @@ class Gate:
                 yield index, audio, False
         self.count += 1
         final = flush or sequence - self.last >= 4 or self.count >= 375
+        if self.live_call:
+            # 80 ms frames. Seek a short pause after 3.2 s, then a low-energy
+            # boundary after 5 s. A hard cap keeps the reference below 10 s.
+            pause = self.count >= 40 and sequence - self.last >= 2
+            valley = self.count >= 63 and (not speech or level < 0.000001)
+            final = final or pause or valley or self.count >= 96
         yield sequence, samples, final
         if final:
             self.count = 0

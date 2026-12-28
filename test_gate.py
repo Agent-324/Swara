@@ -7,6 +7,23 @@ from speech_gate import Gate, load_detector
 
 
 class GateTests(unittest.TestCase):
+    def test_call_keeps_all_frames_below_voice_limit(self):
+        gate = Gate(None, live_call=True)
+        gate.probability = lambda _: 1
+        frame = np.full(1280, .05, dtype="f")
+        events = [event for i in range(1, 221) for event in gate.feed(i, frame, i == 220)]
+        self.assertEqual([i for i, _, _ in events], list(range(1, 221)))
+        self.assertEqual([i for i, _, end in events if end], [96, 192, 220])
+
+    def test_call_prefers_a_pause_before_the_limit(self):
+        gate = Gate(None, live_call=True)
+        probabilities = iter([.8] * 42 + [0] * 2 + [.8] * 3)
+        gate.probability = lambda _: next(probabilities)
+        frame = np.full(1280, .05, dtype="f")
+        ends = [i for i in range(1, 48) for _, _, end in gate.feed(i, frame) if end]
+        self.assertEqual(ends, [44])
+        self.assertEqual((gate.onset, gate.last), (45, 47))
+
     def test_stationary_noise(self):
         detector = load_detector()
         self.assertIsNotNone(detector)

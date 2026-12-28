@@ -86,6 +86,7 @@ def prefer_english(text, review, hint, *, automatic=True):
 
 def run():
     shruti_review.configure(sys.argv)
+    demo_child = "--demo-child" in sys.argv
     gpu = "--cpu" not in sys.argv and torch.cuda.is_available()
     chunk = 1 if gpu else 7
     if not gpu:
@@ -118,7 +119,8 @@ def run():
     def warm_pairs():
         for lang in sorted(pairs.installed):
             shruti_review.recognize(np.full(8000, .002, dtype=np.float32),lang)
-    if pairs.installed:
+    # The demo already uses the HTTP worker's Shruti packs for final review.
+    if pairs.installed and not demo_child:
         pairs.executor.submit(warm_pairs)
     drafts = None
     if gpu and "--hybrid" in sys.argv:
@@ -144,7 +146,7 @@ def run():
         if filtered and detector is None:
             socket.close(1011, "Speech detector unavailable")
             return
-        gate = Gate(detector) if filtered else None
+        gate = Gate(detector, live_call=demo_child) if filtered else None
         memory = CallMemory()
         lang = route.removeprefix("/filtered/" if filtered else "/listen/")
         if lang not in PROMPTS:
