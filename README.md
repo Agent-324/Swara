@@ -29,6 +29,28 @@ run `project-day.cmd --local` and open both seats locally. Use headphones and
 mute the idle tab. The first run uses `uv` to install the demo dependencies
 and downloads a checksum-verified Windows x64 tunnel client for online calls.
 
+## Google Colab
+
+Use [Swara.ipynb](colab/Swara.ipynb) for one recording at a time in English,
+Malayalam, Tamil or Hindi. The models run inside the Colab VM. The notebook
+does not expose a public call server or require a paid API key.
+
+1. Open the notebook in Colab and choose a free T4 GPU. If no free GPU is
+   available, try again later. Run cell 1 to download the public models.
+2. Upload `.asr-panel/Swara-voice.zip` to `/content` via the Files sidebar.
+   Keep this pack private. On a configured machine with authorized DhVaani
+   weights and the adapted Malayalam encoder, `python colab/private_pack.py`
+   builds the pack using the checksums in `colab/pack_manifest.json`.
+3. When both transfers finish, run cells 2 and 3. Wait for **Swara ready**.
+   To translate a clip, choose both languages in cell 4 and confirm speaker
+   permission before uploading a short recording. Audio is sent to Colab.
+4. Choose **Runtime → Disconnect and delete runtime** when finished. Repeat
+   steps 1–3 on a new VM.
+
+After changing the Python modules, rebuild the notebook with
+`python colab/build.py` from the repository root. It embeds the inference
+code and checksums so the runtime can start without access to this Git repo.
+
 ## Standard local app
 
 On the configured Windows laptop, run `start.cmd` and open
