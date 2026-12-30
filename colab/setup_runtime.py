@@ -79,11 +79,10 @@ def hf(repo, name, path, sha=None):
 def setup(*, review=False):
     import torch
 
-    if not torch.cuda.is_available():
-        raise RuntimeError(
-            "Select a free T4 GPU in Runtime → Change runtime type. No upgrade is needed."
-        )
-    print("GPU:", torch.cuda.get_device_name())
+    print(
+        "Compute",
+        torch.cuda.get_device_name() if torch.cuda.is_available() else "Colab CPU",
+    )
     subprocess.run(
         [
             sys.executable,
@@ -132,8 +131,14 @@ def setup(*, review=False):
     check = subprocess.run(
         [str(binary), "--version"], capture_output=True, text=True, check=False
     )
+    # The server can start successfully with its dynamically loaded CUDA
+    # backend missing. Test device discovery before accepting CPU fallback.
+    devices = subprocess.run(
+        [str(binary), "--list-devices"], check=False, capture_output=True, text=True
+    )
     if (
-        check.returncode
+        (torch.cuda.is_available() and "CUDA0" not in devices.stdout)
+        or check.returncode
         or "libcublas.so.12" in check.stderr
         or "libcudart.so.12" in check.stderr
     ):
@@ -155,7 +160,7 @@ def setup(*, review=False):
         os.environ["LD_LIBRARY_PATH"] = ":".join(
             [*map(str, extra.glob("nvidia/*/lib")), os.environ["LD_LIBRARY_PATH"]]
         )
-    subprocess.run([str(binary), "--version"], check=True)
+    subprocess.run([str(binary), "--list-devices"], check=True)
     hf(
         "gama",
         "indic-streaming-stt.nemo",

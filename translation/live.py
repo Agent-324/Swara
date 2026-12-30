@@ -74,9 +74,10 @@ def probe():
 
 
 class LocalTranslation:
-    def __init__(self):
+    def __init__(self, *, startup_seconds=90, timeout=8):
+        self.startup_seconds = startup_seconds
         self.state = "missing"
-        self.model = Bodhan(direct=True, timeout=8)
+        self.model = Bodhan(direct=True, timeout=timeout)
         self.process = None
         self.stopping = threading.Event()
         self.slots = threading.BoundedSemaphore(2)
@@ -119,7 +120,7 @@ class LocalTranslation:
                 self.process = subprocess.Popen(
                     args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
                 )
-                for _ in range(180):
+                for _ in range(2 * self.startup_seconds):
                     if self.stopping.wait(0.5):
                         return
                     if self.process.poll() is not None:

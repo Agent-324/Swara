@@ -20,7 +20,8 @@ class Swara:
         torch.set_num_threads(2)
         torch.backends.cuda.matmul.allow_tf32 = True
         print("Loading Gama and Shruti")
-        self.asr = gama_stream.Gama("cuda")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.asr = gama_stream.Gama(device)
         if not review:
             shruti_review.enable_adaptation(encoder=True)
         for code in LANGS[1:]:
@@ -31,25 +32,39 @@ class Swara:
             from tts.sampler import VoiceSampler
 
             print("Loading DhVaani and Vocos")
-            self.voice = Cloner("dh", "cuda")
+            self.voice = Cloner("dh", device)
             net = self.voice.net
             net.forward_text_inference_gt_duration = TextCondition(net, False)
-            net.solver.sample = VoiceSampler(net.solver, "cuda")
+            net.solver.sample = VoiceSampler(net.solver, device)
         print("Loading Bodhan on loopback")
-        live.SERVER = live.SERVER.with_suffix("")
-        self.mt = live.LocalTranslation()
-        self.mt.start(True)
-        for _ in range(145):
+        live.SERVER = live.SERVER.with_suffix("").resolve()
+        devices = subprocess.run(
+            [str(live.SERVER), "--list-devices"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for gpu in (
+            [True, False] if device == "cuda" and "CUDA0" in devices else [False]
+        ):
+            print("Starting Bodhan on", "GPU" if gpu else "CPU", flush=True)
+            self.mt = live.LocalTranslation(startup_seconds=240, timeout=60)
+            self.mt.start(gpu)
+            for _ in range(370):
+                if self.mt.state != "loading":
+                    break
+                time.sleep(1)
             if self.mt.state == "ready":
-                print("Swara ready · English / Malayalam / Tamil / Hindi")
-                return
-            if self.mt.state != "loading":
-                break
-            time.sleep(1)
-        self.close()
-        raise RuntimeError(
-            "Bodhan did not start. Check GPU memory and the llama.cpp libraries."
-        )
+                code, reply = self.mt.translate(
+                    {"text": "Hello, how are you?", "target": "ml"}
+                )
+                if code == 200 and any(
+                    0xD00 <= ord(ch) <= 0xD7F for ch in reply["translation"]
+                ):
+                    print("Swara ready · English / Malayalam / Tamil / Hindi")
+                    return
+            self.close()
+        raise RuntimeError("Bodhan did not pass the translation check.")
 
     @torch.inference_mode()
     def process(self, raw, source, target):
