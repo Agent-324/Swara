@@ -1,5 +1,51 @@
 # Swara · Voice call translator
 
+## Project hour · CPU call with optional Colab review
+
+Start **[project-hour.cmd](project-hour.cmd)** on the configured laptop
+15 minutes early. Leave the terminal open. The [dashboard](http://127.0.0.1:8779)
+shows two invitations. Allow time for Cloudflare to publish the link.
+
+1. Wait for **Phone link verified**. Each caller scans a different QR in
+   Chrome or Safari, wears headphones, selects their own language, agrees to
+   microphone sharing and joins. Start with English and Malayalam.
+2. Wait for **Connected** on both phones. Speak one short sentence at a time.
+   You hear the original speech and see captions after pauses. Use **Read aloud**
+   for a translation if a matching voice is installed on the device.
+3. If the QR link fails, stop the room and run
+   **[project-hour-backup.cmd](project-hour-backup.cmd)** for a new pair of
+   invitations via localhost.run. Tap **Start phrase**, speak for up to eight
+   seconds, then tap **Send**. Its free links can rotate and slow down.
+   Both providers carry audio and captions. Use only non-sensitive examples.
+   Keep the host code private. Stop the session before changing partners.
+4. If the network is unreliable, use **Join on this device** on both cards.
+   Turn off **Hear original audio** in both tabs and mute the listening tab.
+   Swap the muted mic when the other speaker takes a turn. For offline use
+   on a configured laptop, open [project-hour-local.cmd](project-hour-local.cmd).
+
+Recognition uses CPU-only faster-whisper for English and Shruti for the
+Indian languages. IndicTrans2 translates on CPU. The host uses the existing
+`.venv`, `model`, `shruti` and `.asr-panel/mt` installations. No laptop GPU,
+paid API, speaker cloning or Colab connection is required for this mode.
+
+### Optional second caption
+
+Both callers can opt into review before joining. Open **Review one turn in
+Colab** on the host dashboard and launch [Swara-Review.ipynb](colab/Swara-Review.ipynb)
+on a free T4. Run cell 1 once, then use **Copy host code** and paste it into
+cell 2's hidden prompt. The code grants access to eligible turns in this room.
+Use different languages and run cell 3 after a caption appears. Pause until
+both callers see the review. Only the latest turn can be reviewed, for 60
+seconds. The main route sends that phrase and its caption to the notebook, where
+Gama, public Shruti and Bodhan generate a second result. The backup sends only
+the caption for Bodhan to retranslate. No voice ZIP is needed.
+Disconnect and delete the runtime when done. A new room requires a new code.
+
+The notebook runs one interactive comparison at a time under
+[Colab's restrictions](https://research.google.com/colaboratory/faq.html).
+If no free GPU is available, continue the CPU call. The separate clip notebook
+below supports voice synthesis.
+
 ## Two-person phone demo
 
 1. On the configured Windows laptop, plug in power and double-click

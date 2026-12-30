@@ -129,7 +129,7 @@
   <main>
     <div id="setup">
       <h1>Talk in your language</h1>
-      <p>
+      <p id="intro">
         You’ll hear your partner in the language you choose. Wear headphones and
         leave a short pause after each sentence.
       </p>
@@ -147,11 +147,16 @@
           ><input type="checkbox" id="consent" /> I agree to share my microphone
           with the other caller and the host laptop for this test.</label
         >
-        <label
+        <label id="clone"
           ><input type="checkbox" id="voice" /> Allow my voice to be imitated
           for translated speech during this call.</label
         >
-        <small
+        <label id="reviewOption" hidden
+          ><input id="review" type="checkbox" /> Allow the host to send my
+          latest phrase and caption to Google Colab for review during this call.
+          Optional. Both callers must agree.</label
+        >
+        <small id="description"
           >With both callers’ permission, you can replay originals and
           translations until the call ends. Otherwise you get captions and the
           original sound.</small
@@ -163,11 +168,16 @@
     <div id="during" hidden>
       <h1 id="pair">Waiting for your partner…</h1>
       <nav>
+        <button id="record" hidden>Start phrase</button>
         <button id="mute" aria-pressed="false">Mute mic</button
         ><button id="end">End call</button>
       </nav>
       <label
         ><input id="hear" type="checkbox" checked /> Hear original audio</label
+      >
+      <label id="readOption" hidden
+        ><input id="read" type="checkbox" /> Read translations aloud with a
+        device voice</label
       >
       <small id="mode">Share the other invitation with your partner.</small>
       <div id="draft" aria-live="polite"></div>
@@ -177,6 +187,63 @@
   </main>
   <script>
     const el = (id) => document.getElementById(id);
+    const classroom = false;
+    // One byte for a silent frame keeps the VAD clock running. Companding
+    // halves the speech payload while retaining detail near zero.
+    function packFrame(buffer) {
+      const x = new Int16Array(buffer);
+      if (!x.some((v) => Math.abs(v) > 3)) return new Uint8Array(1);
+      const out = new Int8Array(x.length);
+      for (let i = 0; i < x.length; i++)
+        out[i] = Math.round(
+          (Math.sign(x[i]) * 127 * Math.log1p((255 * Math.abs(x[i])) / 32768)) /
+            Math.log(256),
+        );
+      return out;
+    }
+    function unpackFrame(data) {
+      const x = new Int8Array(data, 1);
+      const out = new Int16Array(x.length);
+      for (let i = 0; i < x.length; i++)
+        out[i] = Math.round(
+          (Math.sign(x[i]) * 32767 * (256 ** (Math.abs(x[i]) / 127) - 1)) / 255,
+        );
+      return out;
+    }
+    if (classroom) {
+      el("intro").textContent =
+        "Hear your partner’s original audio and read translated captions. Use headphones and take turns.";
+      if (location.hostname.endsWith(".lhr.life")) {
+        el("intro").textContent =
+          "Tap Start phrase, speak for up to eight seconds, then tap Send. Your partner gets a caption and your original audio.";
+        el("reviewOption").lastChild.textContent =
+          " Allow the host to send my latest caption to Google Colab for retranslation. Optional. Both callers must agree.";
+      }
+      el("clone").hidden = true;
+      el("reviewOption").hidden = el("readOption").hidden = false;
+      el("description").textContent =
+        "Automatic captions run on the host CPU. Use headphones. Spoken translations require an installed voice for your language.";
+      window.speechSynthesis?.getVoices();
+    }
+    function speak(text, lang) {
+      const synth = window.speechSynthesis;
+      const voice = synth
+        ?.getVoices()
+        .find(
+          (v) =>
+            v.localService && v.lang.toLowerCase().split(/[-_]/)[0] === lang,
+        );
+      if (!voice) {
+        el("notice").textContent =
+          "No local voice for this language. Use captions or install a device voice.";
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+      synth.cancel();
+      synth.speak(utterance);
+    }
     const langNames = {
       en: "English",
       hi: "Hindi",
@@ -203,6 +270,7 @@
       if (!s || s !== active) return;
       active = null;
       s.frames.clear();
+      if (s.encoder?.state === "recording") s.encoder.stop();
       s.media?.getTracks().forEach((t) => t.stop());
       s.mic?.disconnect();
       s.ws?.close();
@@ -214,6 +282,8 @@
       el("draft").textContent = "";
       el("history").replaceChildren();
       el("consent").checked = el("voice").checked = false;
+      el("review").checked = el("read").checked = false;
+      if (classroom) window.speechSynthesis?.cancel();
       check();
     }
     function play(s, buffer, kind) {
@@ -255,7 +325,8 @@
       box.append(button);
     }
     function rememberOriginal(s, box, start, end) {
-      if (!s.voiceEnabled || !start || end < start || end - start >= 375) return;
+      if (!s.voiceEnabled || !start || end < start || end - start >= 375)
+        return;
       const speech = s.ctx.createBuffer(1, 1280 * (end - start + 1), 16000);
       const output = speech.getChannelData(0);
       for (let n = start; n <= end; n++) {
@@ -269,8 +340,22 @@
     function receive(s, data) {
       if (s !== active) return;
       if (typeof data !== "string") {
+        if (classroom && new Uint8Array(data)[0] === 2) {
+          if (el("hear").checked)
+            s.ctx
+              .decodeAudioData(data.slice(1))
+              .then((buffer) => play(s, buffer, "original"))
+              .catch(() => {
+                if (s === active)
+                  el("notice").textContent =
+                    "Original audio unavailable. Read the caption.";
+              });
+          return;
+        }
         if (new Uint8Array(data)[0] === 0) {
-          const audio = new Int16Array(data.slice(1));
+          const audio = classroom
+            ? unpackFrame(data)
+            : new Int16Array(data.slice(1));
           if (s.voiceEnabled) {
             s.frames.set(++s.frame, audio);
             s.frames.delete(s.frame - 400);
@@ -282,7 +367,9 @@
           play(s, buffer, "original");
         } else {
           const last = new DataView(data).getUint32(1, true);
-          const box = el("history").querySelector(`article[data-turn="${last}"]`);
+          const box = el("history").querySelector(
+            `article[data-turn="${last}"]`,
+          );
           s.decoding = s.decoding
             .then(() => s.ctx.decodeAudioData(data.slice(5)))
             .then((buffer) => {
@@ -301,6 +388,10 @@
       if (m.type === "ready") el("state").textContent = "Waiting";
       if (m.type === "connected") {
         s.paired = true;
+        s.tap = m.tap;
+        el("record").hidden = !s.tap;
+        el("record").disabled = false;
+        el("record").textContent = "Start phrase";
         s.voiceEnabled = m.voice;
         el("state").textContent = "Connected";
         el("pair").textContent = langNames[s.lang] + " ↔ " + langNames[m.lang];
@@ -308,10 +399,20 @@
         el("mode").textContent = m.voice
           ? "Translated speech and captions on."
           : "Original speech and translated captions on.";
+        if (classroom)
+          el("mode").textContent =
+            "CPU captions · " +
+            (m.review
+              ? "Host can review the latest phrase in Colab for 60 seconds."
+              : "Colab review off.");
+        if (s.tap)
+          el("mode").textContent =
+            "Tap Start phrase, speak, then Send. Maximum 8 seconds. " +
+            el("mode").textContent;
       }
       if (m.type === "draft") el("draft").textContent = m.text;
       if (m.type === "notice") el("notice").textContent = m.text;
-      if (m.type === "line") {
+      if (m.type === "line" || m.type === "review") {
         const box = document.createElement("article"),
           who = document.createElement("small"),
           src = document.createElement("div"),
@@ -319,6 +420,7 @@
         if (m.mine) box.className = "mine";
         else el("draft").textContent = "";
         who.textContent = m.mine ? "You · sent to partner" : "Partner";
+        if (m.type === "review") who.textContent += " · Colab review";
         src.textContent = m.text;
         tgt.textContent = m.translation;
         tgt.lang = m.target || s.lang;
@@ -328,6 +430,14 @@
         if (!m.mine) {
           box.dataset.turn = m.last;
           rememberOriginal(s, box, m.onset, m.last);
+          if (classroom) {
+            const button = document.createElement("button");
+            button.className = "replay";
+            button.textContent = "Read aloud";
+            button.onclick = () => speak(m.translation, s.lang);
+            box.append(button);
+            if (el("read").checked) button.click();
+          }
         }
         if (history.childElementCount > 12) history.lastElementChild.remove();
       }
@@ -385,6 +495,8 @@
             JSON.stringify({
               token,
               consent: true,
+              classroom,
+              review: classroom && el("review").checked,
               lang: s.lang,
               voice: s.voiceOK,
             }),
@@ -396,13 +508,31 @@
             e.reason || "Disconnected. Rejoin or request a fresh invite.",
           );
         s.mic.port.onmessage = (e) => {
+          if (s.tap) {
+            if (s === active && s.recording && !s.muted) {
+              const frame = packFrame(e.data);
+              s.recording.push(
+                frame.length === 1 ? new Int8Array(1280) : frame,
+              );
+              if (s.recording.length === 100) el("record").click();
+            }
+            return;
+          }
           if (
             s === active &&
             s.paired &&
             ws.readyState === WebSocket.OPEN &&
             ws.bufferedAmount < 64000
           )
-            ws.send(s.muted ? new ArrayBuffer(2560) : e.data);
+            ws.send(
+              classroom
+                ? s.muted
+                  ? new Uint8Array(1)
+                  : packFrame(e.data)
+                : s.muted
+                  ? new ArrayBuffer(2560)
+                  : e.data,
+            );
         };
       } catch (e) {
         stop(
@@ -413,10 +543,67 @@
         );
       }
     };
+    el("record").onclick = () => {
+      const s = active;
+      if (!s?.tap || s.muted) return;
+      if (!s.recording) {
+        s.recording = [];
+        s.encoder = null;
+        const mimeType = "audio/webm;codecs=opus";
+        if (window.MediaRecorder?.isTypeSupported?.(mimeType)) {
+          try {
+            const encoder = new MediaRecorder(s.media, {
+              mimeType,
+              audioBitsPerSecond: 12000,
+            });
+            encoder.ondataavailable = (e) => {
+              if (
+                active === s &&
+                e.data.size &&
+                e.data.size <= 128000 &&
+                s.ws.readyState === WebSocket.OPEN
+              )
+                s.ws.send(new Blob([new Uint8Array([2]), e.data]));
+            };
+            encoder.start();
+            s.encoder = encoder;
+          } catch {
+            s.encoder = null;
+          }
+        }
+        el("record").textContent = "Send";
+        el("notice").textContent = "";
+        return;
+      }
+      const frames = s.recording;
+      s.recording = null;
+      el("record").textContent = "Start phrase";
+      const empty =
+        frames.length < 3 || !frames.some((frame) => frame.some((x) => x));
+      if (s.encoder?.state === "recording") {
+        if (empty) s.encoder.ondataavailable = null;
+        s.encoder.stop();
+      }
+      if (empty) {
+        el("notice").textContent = "Speak for a second before sending.";
+        return;
+      }
+      if (s.encoder) return;
+      const blob = new Int8Array(1 + frames.length * 1280);
+      frames.forEach((f, i) => blob.set(f, 1 + i * 1280));
+      if (s.ws.readyState === WebSocket.OPEN) s.ws.send(blob);
+    };
     el("mute").onclick = () => {
       const s = active;
       if (!s) return;
       s.muted = !s.muted;
+      if (s.encoder?.state === "recording") {
+        s.encoder.ondataavailable = null;
+        s.encoder.stop();
+      }
+      s.recording = null;
+      el("record").textContent = "Start phrase";
+      el("record").disabled = s.muted;
       s.media?.getAudioTracks().forEach((t) => (t.enabled = !s.muted));
       el("mute").textContent = s.muted ? "Unmute mic" : "Mute mic";
       el("mute").setAttribute("aria-pressed", String(s.muted));

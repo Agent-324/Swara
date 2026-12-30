@@ -63,7 +63,7 @@ def dependencies(local):
 
 sys.path.insert(0, str(DEPS))
 if __name__ == "__main__":
-    dependencies("--local" in sys.argv)
+    dependencies("--local" in sys.argv or "--backup" in sys.argv)
 
 import segno
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
@@ -71,7 +71,8 @@ from bridge import LANGS, ORIGIN, Participant, post
 
 
 class Room:
-    def __init__(self, session):
+    def __init__(self, session, classroom=None):
+        self.classroom = classroom
         self.session = session
         self.tokens = [secrets.token_urlsafe(24) for _ in range(2)]
         self.people = {}
@@ -82,18 +83,25 @@ class Room:
         self.stop = asyncio.Event()
         self.shutdown_token = secrets.token_urlsafe(24)
         self.pending = 0
+        self.phone_state = "local"
+        self.provider = "Cloudflare"
 
     async def call(self, request):
         if request.headers.get("Origin") not in {PUBLIC, self.url}:
             raise web.HTTPForbidden()
         if self.pending >= 8:
             raise web.HTTPTooManyRequests()
-        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=4096, compress=False)
+        tap = bool(self.classroom and self.provider == "localhost.run")
+        ws = web.WebSocketResponse(
+            heartbeat=45 if tap else 20,
+            max_msg_size=130000 if tap else 4096,
+            compress=False,
+        )
         await ws.prepare(request)
         self.pending += 1
         try:
-            auth = await ws.receive(timeout=6)
-            if auth.type != WSMsgType.TEXT:
+            auth = await ws.receive(timeout=25 if tap else 6)
+            if auth.type != WSMsgType.TEXT or len(auth.data) > 4096:
                 return ws
             data = json.loads(auth.data)
             if (
@@ -101,6 +109,7 @@ class Room:
                 or data.get("token") not in self.tokens
                 or data.get("lang") not in LANGS
                 or data.get("consent") is not True
+                or (self.classroom and data.get("classroom") is not True)
             ):
                 await ws.close(code=4001, message=b"Invalid invitation")
                 return ws
@@ -113,13 +122,21 @@ class Room:
         if not self.ready or seat in self.people:
             await ws.close(code=4002, message=b"Seat in use or host not ready")
             return ws
-        person = Participant(ws, data["lang"], data.get("voice") is True and self.voice)
+        if self.classroom:
+            person = self.classroom.caller(ws, data["lang"], data.get("review") is True)
+            person.tap = tap
+        else:
+            person = Participant(
+                ws, data["lang"], data.get("voice") is True and self.voice
+            )
         self.people[seat] = person
         try:
             await person.run(self.session, self.lock, self.pair)
         except (OSError, ClientError, ValueError, TimeoutError) as exc:
             print("Connection ended:", type(exc).__name__)
         finally:
+            if self.classroom:
+                self.classroom.clear()
             self.people.pop(seat, None)
             if person.peer is not None:
                 await person.peer.ws.close(code=4003, message=b"Other caller left")
@@ -142,12 +159,16 @@ class Room:
                     "type": "connected",
                     "lang": user.peer.lang,
                     "voice": a.voice and b.voice,
+                    "review": bool(self.classroom and a.review and b.review),
+                    "tap": getattr(user, "tap", False),
                 }
             )
 
     async def dashboard(self, request):
         if request.host != "127.0.0.1:8779":
             raise web.HTTPForbidden()
+        if request.path == "/phones":
+            return web.json_response({"state": self.phone_state})
         if request.method == "POST":
             if (
                 request.headers.get("Origin") != ADMIN
@@ -160,20 +181,34 @@ class Room:
         for n, token in enumerate(self.tokens, 1):
             link = self.url + "/#" + token
             qr = segno.make(link, micro=False).png_data_uri(scale=6)
+            phone = self.url != PUBLIC
+            image = f'<img alt="Invite for caller {n}" src="{qr}">' if phone else ""
+            copy = (
+                f'<button data-link="{html.escape(link)}">Copy invite</button>'
+                if phone
+                else ""
+            )
             cards.append(
-                f'<article><h2>Caller {n}</h2><img alt="Invite for caller {n}" src="{qr}"><a href="{PUBLIC}/#{token}" target="_blank" rel="noreferrer">Join on this device</a><button data-link="{html.escape(link)}">Copy invite</button></article>'
+                f'<article><h2>Caller {n}</h2>{image}<a href="{PUBLIC}/#{token}" target="_blank" rel="noreferrer">Join on this device</a>{copy}</article>'
             )
         page = (
             (HERE / "host.html")
             .read_text(encoding="utf8")
             .replace("ROOM_CARDS", "".join(cards))
             .replace("STOP_TOKEN", self.shutdown_token)
+            .replace("PHONE_STATE", self.phone_state)
         )
         page = page.replace(
-            "VOICE_MODE", "Voice ready" if self.voice else "Captions only"
+            "<!--REVIEW-->", self.classroom.panel(self.url) if self.classroom else ""
+        )
+        page = page.replace(
+            "VOICE_MODE",
+            "CPU · Phone playback"
+            if self.classroom
+            else ("Voice ready" if self.voice else "Captions only"),
         ).replace(
             "NETWORK_MODE",
-            "Laptop only" if self.url == PUBLIC else "HTTPS · Cloudflare",
+            "Laptop only" if self.url == PUBLIC else "HTTPS · " + self.provider,
         )
         return web.Response(text=page, content_type="text/html")
 
@@ -199,13 +234,21 @@ async def site(room, admin):
     app = web.Application(middlewares=[protect], client_max_size=4096)
     if admin:
         app.router.add_get("/", room.dashboard)
+        app.router.add_get("/phones", room.dashboard)
         app.router.add_post("/stop", room.dashboard)
     else:
 
         async def asset(request):
             filename = "join.html" if request.path == "/" else "mic.js"
+            body = (HERE / filename).read_bytes()
+            if filename == "join.html" and room.classroom:
+                body = body.replace(
+                    b"const classroom = false;", b"const classroom = true;"
+                )
+            if filename == "join.html":
+                body = body.replace(b"Cloudflare", room.provider.encode("ascii"))
             return web.Response(
-                body=(HERE / filename).read_bytes(),
+                body=body,
                 content_type="text/html"
                 if filename == "join.html"
                 else "text/javascript",
@@ -215,6 +258,8 @@ async def site(room, admin):
         app.router.add_get("/", asset)
         app.router.add_get("/mic.js", asset)
         app.router.add_get("/call", room.call)
+        if room.classroom:
+            app.router.add_post("/review", room.classroom.review)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", 8779 if admin else 8778).start()
@@ -253,6 +298,12 @@ async def warm(session, child):
 async def tunnel(room, child):
     link = None
     while line := await child.stdout.readline():
+        if room.provider == "localhost.run":
+            match = re.search(rb"https://[a-z0-9-]+\.(?:app\.)?lhr\.life\b", line)
+            if match:
+                room.url = match[0].decode()
+                break
+            continue
         match = re.search(rb"https://[a-z0-9-]+\.trycloudflare\.com\b", line)
         if match:
             link = match[0].decode()
@@ -267,73 +318,132 @@ async def tunnel(room, child):
         pass
 
 
+def tunnel_command(backup):
+    if not backup:
+        return [
+            str(BIN),
+            "tunnel",
+            "--no-autoupdate",
+            "--protocol",
+            "http2",
+            "--url",
+            PUBLIC,
+        ]
+    # Use only the anonymous tunnel. Never offer personal identities or forward the agent.
+    return [
+        "ssh.exe",
+        "-F",
+        "none",
+        "-T",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "UserKnownHostsFile=.asr-panel/localhost-run-known-hosts",
+        "-o",
+        "IdentityFile=none",
+        "-o",
+        "IdentityAgent=none",
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "ServerAliveInterval=20",
+        "-R",
+        "80:127.0.0.1:8778",
+        "nokey@localhost.run",
+    ]
+
+
+async def check_phones(room):
+    # Quick Tunnel DNS may take several minutes. Keep the local seats usable.
+    while not room.stop.is_set():
+        try:
+            async with room.session.get(
+                room.url + "/mic.js",
+                allow_redirects=False,
+                timeout=ClientTimeout(total=12),
+            ) as r:
+                if r.status == 200 and "call-mic" in await r.text():
+                    room.phone_state = "ready"
+                    print("Phone link verified. Scan the QR codes.")
+                    return
+        except (TimeoutError, ClientError, UnicodeError):
+            pass
+        await asyncio.sleep(10)
+
+
 async def main(args):
-    child = cloud = site1 = site2 = reader = None
+    child = cloud = site1 = site2 = reader = checker = None
     async with ClientSession(timeout=ClientTimeout(total=4)) as session:
         room = Room(session)
         try:
-            try:
-                async with session.get(ORIGIN + "/engines") as r:
-                    if "gama" not in await r.json():
-                        raise RuntimeError("Port 8765 is busy")
-                print("Using existing Swara server.")
-            except OSError:
-                child = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    "-X",
-                    "utf8",
-                    "-u",
-                    "server.py",
-                    "--demo-child",
-                    cwd=ROOT,
-                    stdin=subprocess.PIPE,
-                    env={k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"},
-                )
-            print("Starting the local models. This can take a minute...")
-            room.voice = await warm(session, child)
+            if args.classroom:
+                os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+                sys.path.extend([str(ROOT), str(CACHE / "mt/deps")])
+                from classroom import Classroom
+
+                print("Loading CPU speech recognition and translation...")
+                room.classroom = Classroom()
+                print("CPU ready. Colab review is optional.")
+            else:
+                try:
+                    async with session.get(ORIGIN + "/engines") as r:
+                        if "gama" not in await r.json():
+                            raise RuntimeError("Port 8765 is busy")
+                    print("Using existing Swara server.")
+                except OSError:
+                    child = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-X",
+                        "utf8",
+                        "-u",
+                        "server.py",
+                        "--demo-child",
+                        cwd=ROOT,
+                        stdin=subprocess.PIPE,
+                        env={
+                            k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"
+                        },
+                    )
+                print("Starting the local models. This can take a minute...")
+                room.voice = await warm(session, child)
             room.ready = True
             site1 = await site(room, False)
             if not args.local:
+                if args.backup:
+                    room.provider = "localhost.run"
                 cloud = await asyncio.create_subprocess_exec(
-                    str(BIN),
-                    "tunnel",
-                    "--no-autoupdate",
-                    "--protocol",
-                    "http2",
-                    "--url",
-                    PUBLIC,
+                    *tunnel_command(args.backup),
+                    cwd=ROOT,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                 )
                 reader = asyncio.create_task(tunnel(room, cloud))
                 for _ in range(150):
                     if reader.done():
-                        await reader
-                        raise RuntimeError("Tunnel exited")
+                        await asyncio.gather(reader, return_exceptions=True)
+                        break
                     if room.url != PUBLIC:
                         break
                     await asyncio.sleep(0.2)
-                if room.url == PUBLIC:
-                    raise RuntimeError(
-                        "No HTTPS URL. Check Internet access or use --local."
-                    )
-                print("Checking the temporary HTTPS link...")
-                # Do not cache a negative DNS answer immediately after registration.
-                await asyncio.sleep(6)
-                for _ in range(4):
-                    try:
-                        async with session.get(
-                            room.url + "/mic.js", allow_redirects=False
-                        ) as r:
-                            if r.status == 200 and "call-mic" in await r.text():
-                                break
-                    except (TimeoutError, ClientError) as exc:
-                        print("Waiting for HTTPS:", type(exc).__name__)
-                    await asyncio.sleep(2)
-                else:
+                if room.url == PUBLIC or reader.done():
+                    if cloud.returncode is None:
+                        cloud.terminate()
+                        await cloud.wait()
+                    await asyncio.gather(reader, return_exceptions=True)
+                    cloud = reader = None
+                    room.url = PUBLIC
                     print(
-                        "HTTPS unconfirmed on the laptop. Try the QR on mobile data or use the local links."
+                        "No HTTPS link. Local seats are available. Try a hotspot and restart for phones."
                     )
+                else:
+                    room.phone_state = "checking"
+                    checker = asyncio.create_task(check_phones(room))
             site2 = await site(room, True)
             print(
                 "Open "
@@ -345,12 +455,22 @@ async def main(args):
             deadline = time.monotonic() + 7200
             while not room.stop.is_set() and time.monotonic() < deadline:
                 if cloud and cloud.returncode is not None:
-                    raise RuntimeError("Tunnel disconnected. Restart for fresh links.")
+                    print(
+                        "Phone link ended. Restart for fresh links. Local seats still available."
+                    )
+                    if checker:
+                        checker.cancel()
+                    room.url = PUBLIC
+                    room.phone_state = "local"
+                    cloud = None
                 if child and child.returncode is not None:
                     raise RuntimeError("Local model server stopped.")
                 await asyncio.sleep(0.5)
         finally:
             room.ready = False
+            if checker:
+                checker.cancel()
+                await asyncio.gather(checker, return_exceptions=True)
             if cloud and cloud.returncode is None:
                 cloud.terminate()
                 await cloud.wait()
@@ -369,6 +489,8 @@ async def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--local", action="store_true")
+    parser.add_argument("--backup", action="store_true")
+    parser.add_argument("--classroom", action="store_true")
     parser.add_argument("--no-browser", action="store_true")
     try:
         asyncio.run(main(parser.parse_args()))

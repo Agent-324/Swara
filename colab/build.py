@@ -20,7 +20,7 @@ SOURCES = [
 ]
 
 
-def build():
+def build(review=False):
     cells = []
 
     def add(kind, name, text):
@@ -50,7 +50,23 @@ Run cells **1–3** once per session. Choose a **free T4** from *Runtime → Cha
 This notebook translates one speaker’s clip at a time. Use the local app for two-person calls.
 """,
     )
-    files = {name: (ROOT / name).read_text(encoding="utf8") for name in SOURCES}
+    names = SOURCES
+    if review:
+        cells.clear()
+        names = [p for p in SOURCES if not p.startswith("tts/")] + ["colab/review.py"]
+        add(
+            "markdown",
+            "start",
+            """# Swara · Compare a live turn
+Start **project-hour.cmd** on the laptop. Join with two different invites, select different languages and enable review on both phones. Automatic CPU translation works independently.
+
+1. Choose a free T4 and run setup once. Allow several minutes for about 8 GB of public models. No ZIP or paid account needed. Skip this notebook if there is no free GPU.
+2. On the laptop expand **Review one turn in Colab** and click **Copy host code**. Run cell 2 and paste it into the hidden prompt. Keep the code private.
+3. Run cell 3 after a sentence. The main call sends the latest eligible audio and caption to this notebook. The backup sends only the caption for retranslation. The notebook compares the results here and returns a second caption to both phones if the turn is still current. Pause until the review arrives. The phrase expires after 60 seconds.
+
+Use only with permission. Avoid sensitive content. This interactive experiment uses Gama, public Shruti and Bodhan. No voice cloning. Disconnect and delete the runtime after the session.""",
+        )
+    files = {name: (ROOT / name).read_text(encoding="utf8") for name in names}
     for package in ("tts", "translation", "colab"):
         files[package + "/__init__.py"] = ""
     setup = """#@title 1 · Install dependencies and load public model files
@@ -77,7 +93,33 @@ importlib.reload(setup_runtime)
 voice_pack = setup_runtime.voice_pack
 setup_runtime.setup()
 """
+    if review:
+        setup = (
+            setup.split("voice_pack =")[0]
+            + """setup_runtime.setup(review=True)
+if "reviewer" in globals():
+    reviewer.close()
+    del reviewer
+    gc.collect()
+    torch.cuda.empty_cache()
+from colab.session import Swara
+from colab.review import connect, review_once
+reviewer = Swara(review=True)
+"""
+        )
     add("code", "setup", setup)
+    if review:
+        add(
+            "code",
+            "connect",
+            "#@title 2 · Enter host code once per room\nconnection = connect()",
+        )
+        add(
+            "code",
+            "compare",
+            "#@title 3 · Review the latest caption and send to both callers\nreview_once(reviewer, connection)",
+        )
+        return save(cells, "Swara-Review")
     manifest = json.loads(
         (ROOT / "colab/pack_manifest.json").read_text(encoding="utf8")
     )
@@ -145,6 +187,10 @@ translate_clip()
 
 Choose **Runtime → Disconnect and delete runtime** when finished to release the GPU and clear temporary files. The notebook remains in Drive.""",
     )
+    save(cells, "Swara")
+
+
+def save(cells, name):
     nb = {
         "nbformat": 4,
         "nbformat_minor": 5,
@@ -162,7 +208,7 @@ Choose **Runtime → Disconnect and delete runtime** when finished to release th
     for cell in cells:
         if cell["cell_type"] == "code":
             compile("".join(cell["source"]), cell["id"], "exec")
-    path = ROOT / "colab/Swara.ipynb"
+    path = ROOT / f"colab/{name}.ipynb"
     path.write_text(
         json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf8"
     )
@@ -171,3 +217,4 @@ Choose **Runtime → Disconnect and delete runtime** when finished to release th
 
 if __name__ == "__main__":
     build()
+    build(review=True)

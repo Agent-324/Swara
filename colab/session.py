@@ -10,29 +10,31 @@ import torch
 import gama_stream
 import shruti_review
 from translation import live
-from tts.engines import Cloner
-from tts.fast_decoder import TextCondition
-from tts.live import synthesize
-from tts.sampler import VoiceSampler
 
 LANGS = ("en", "ml", "hi", "ta")
 
 
 class Swara:
-    def __init__(self):
+    def __init__(self, *, review=False):
         self.mt = None
         torch.set_num_threads(2)
         torch.backends.cuda.matmul.allow_tf32 = True
         print("Loading Gama and Shruti")
         self.asr = gama_stream.Gama("cuda")
-        shruti_review.enable_adaptation(encoder=True)
+        if not review:
+            shruti_review.enable_adaptation(encoder=True)
         for code in LANGS[1:]:
             shruti_review.load(code)
-        print("Loading DhVaani and Vocos")
-        self.voice = Cloner("dh", "cuda")
-        net = self.voice.net
-        net.forward_text_inference_gt_duration = TextCondition(net, False)
-        net.solver.sample = VoiceSampler(net.solver, "cuda")
+        if not review:
+            from tts.engines import Cloner
+            from tts.fast_decoder import TextCondition
+            from tts.sampler import VoiceSampler
+
+            print("Loading DhVaani and Vocos")
+            self.voice = Cloner("dh", "cuda")
+            net = self.voice.net
+            net.forward_text_inference_gt_duration = TextCondition(net, False)
+            net.solver.sample = VoiceSampler(net.solver, "cuda")
         print("Loading Bodhan on loopback")
         live.SERVER = live.SERVER.with_suffix("")
         self.mt = live.LocalTranslation()
@@ -84,7 +86,15 @@ class Swara:
             or np.max(abs(samples)) < 1e-5
         ):
             raise ValueError("Use 0.2–10 seconds of audible speech.")
+        from tts.live import synthesize
+
         samples /= max(1.0, float(np.max(abs(samples))))
+        turn = self.caption(samples, source, target)
+        data = json.dumps(turn, ensure_ascii=False).encode() + b"\n" + samples.tobytes()
+        return turn, synthesize(self.voice, data)
+
+    @torch.inference_mode()
+    def caption(self, samples, source, target):
         stream = gama_stream.Stream(self.asr, source, chunk=1)
         for start in range(0, len(samples), 1280):
             text = stream.live_frame(
@@ -99,8 +109,7 @@ class Swara:
         if status != 200:
             raise RuntimeError(result.get("error", "Translation failed"))
         turn["translation"] = result["translation"]
-        data = json.dumps(turn, ensure_ascii=False).encode() + b"\n" + samples.tobytes()
-        return turn, synthesize(self.voice, data)
+        return turn
 
     def close(self):
         if self.mt:

@@ -76,7 +76,7 @@ def hf(repo, name, path, sha=None):
     path.symlink_to(cached)
 
 
-def setup():
+def setup(*, review=False):
     import torch
 
     if not torch.cuda.is_available():
@@ -94,12 +94,18 @@ def setup():
             "shruti-onnx==0.2.0",
             "huggingface_hub",
             "hf-xet",
-            "vocos==0.1.0",
-            "praat-parselmouth",
-            "soundfile",
-            "tensorboard",
-            "safetensors",
-            "einops",
+            *(
+                []
+                if review
+                else [
+                    "vocos==0.1.0",
+                    "praat-parselmouth",
+                    "soundfile",
+                    "tensorboard",
+                    "safetensors",
+                    "einops",
+                ]
+            ),
             "pyyaml",
         ],
         check=True,
@@ -163,15 +169,16 @@ def setup():
         MT / "bodhan" / gguf,
         "bbd7eafaac275b8a12071d24a58c50485c1f46570378baf8609cdc03bbc315f0",
     )
-    hf("vocos", "config.yaml", VOICE / "vocos/config.yaml")
-    hf(
-        "vocos",
-        "pytorch_model.bin",
-        VOICE / "vocos/pytorch_model.bin",
-        "97ec976ad1fd67a33ab2682d29c0ac7df85234fae875aefcc5fb215681a91b2a",
-    )
+    if not review:
+        hf("vocos", "config.yaml", VOICE / "vocos/config.yaml")
+        hf(
+            "vocos",
+            "pytorch_model.bin",
+            VOICE / "vocos/pytorch_model.bin",
+            "97ec976ad1fd67a33ab2682d29c0ac7df85234fae875aefcc5fb215681a91b2a",
+        )
     # The verified private pack supplies the adapted Malayalam model.
-    for code in ("ta", "hi"):
+    for code in ("ta", "hi", "ml") if review else ("ta", "hi"):
         for f in ("decoder.onnx", "encoder.onnx", "frontend.onnx", "shruti.json"):
             hf("shruti", f"{code}/onnx-int8/{f}", ROOT / "shruti" / code / f)
     print("Public models ready.")

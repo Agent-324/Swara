@@ -74,27 +74,60 @@
     >SWARA / HOST &nbsp; · &nbsp; NETWORK_MODE &nbsp; · &nbsp; VOICE_MODE</small
   >
   <h1>Invite two callers</h1>
+  <p role="status" id="phones"></p>
   <p>
     Each person uses a different card. Scan the QR code on a phone or join here.
     Use headphones and choose the language you speak. Keep this laptop awake.
   </p>
   <main>ROOM_CARDS</main>
+  <!--REVIEW-->
   <p>
     Anyone with a link can take its seat. Share only with your test partner.
-    Invites expire after two hours or when you stop. Close any previous call
-    before switching partners.
+    Invites last up to two hours. Stop the session before switching partners.
   </p>
   <button id="stop">Stop session</button>
   <span role="status" id="notice"></span>
   <script>
     const statusLine = document.getElementById("notice");
+    async function phoneStatus(state) {
+      const label = document.getElementById("phones");
+      if (state === "ready") {
+        label.textContent = "Phone link verified · Scan one code per phone.";
+      } else if (state === "local") {
+        if (document.querySelector("main img")) {
+          location.reload();
+          return;
+        }
+        label.textContent =
+          "Laptop only · Open both seats here. Turn off original audio, mute one mic and switch when taking turns.";
+        return;
+      } else {
+        label.textContent =
+          "Checking the phone link… Keep this window open. DNS can take several minutes. Both local seats work now.";
+      }
+      setTimeout(
+        async () => {
+          if (!document.querySelector("main")) return;
+          try {
+            const response = await fetch("/phones");
+            phoneStatus((await response.json()).state);
+          } catch {
+            label.textContent = "Host unavailable. Check the Swara window.";
+          }
+        },
+        state === "ready" ? 15000 : 4000,
+      );
+    }
+    phoneStatus("PHONE_STATE");
     for (const b of document.querySelectorAll("[data-link]"))
       b.onclick = async () => {
         try {
           await navigator.clipboard.writeText(b.dataset.link);
-          statusLine.textContent = "Invitation copied.";
+          statusLine.textContent = b.closest("#review")
+            ? "Host code copied."
+            : "Invitation copied.";
         } catch {
-          prompt("Copy this private invitation", b.dataset.link);
+          prompt("Copy this private link", b.dataset.link);
         }
       };
     document.getElementById("stop").onclick = async () => {
@@ -105,6 +138,7 @@
         });
         if (!response.ok) throw Error();
         document.querySelector("main").remove();
+        document.querySelector("#review")?.remove();
         statusLine.textContent = "Session stopped.";
       } catch {
         statusLine.textContent =
