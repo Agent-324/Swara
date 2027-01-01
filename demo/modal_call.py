@@ -198,7 +198,7 @@ def public_image(modal):
     )
 
 
-def make_worker(modal, app, *, shared=True):
+def make_worker(modal, app, *, shared=True, mobile=False):
     image = public_image(modal).add_local_file(
         PACK, "/content/Swara-voice.zip", copy=False
     )
@@ -218,7 +218,7 @@ def make_worker(modal, app, *, shared=True):
         cpu=2,
         memory=12288,
         max_containers=1,
-        scaledown_window=120,
+        scaledown_window=45 if mobile else 120,
         timeout=60,
         startup_timeout=360,
         retries=0,
@@ -371,6 +371,21 @@ def verify(events, target="ml"):
     )
 
 
+def verify_pack():
+    import hashlib
+
+    if not PACK.is_file():
+        build()
+    manifest = json.loads((ROOT / "colab/pack_manifest.json").read_text())
+    with zipfile.ZipFile(PACK) as archive:
+        if sorted(archive.namelist()) != sorted(manifest):
+            raise ValueError("Unexpected files in voice pack")
+        for name, expected in manifest.items():
+            with archive.open(name) as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    raise ValueError("Voice pack failed verification")
+
+
 def main(desktop=None):
     import modal
 
@@ -384,18 +399,7 @@ def main(desktop=None):
     clip = sample()
     backend = Backend(None)
     backend.page()
-    if not PACK.is_file():
-        build()
-    import hashlib
-
-    manifest = json.loads((ROOT / "colab/pack_manifest.json").read_text())
-    with zipfile.ZipFile(PACK) as archive:
-        if sorted(archive.namelist()) != sorted(manifest):
-            raise ValueError("Unexpected files in voice pack")
-        for name, expected in manifest.items():
-            with archive.open(name) as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
-                    raise ValueError("Voice pack failed verification")
+    verify_pack()
     if desktop is None and (
         input(
             "Confirm $0 Modal spend limit, available free credits and private pack upload. Type START: "

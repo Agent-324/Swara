@@ -2,10 +2,64 @@
 
 ## Live call with a Modal GPU
 
-On the configured Windows laptop, close any previous Swara room. Check
+Check
 [Modal billing](https://modal.com/settings) for remaining compute credits
 and set the workspace **Spend limit** to **$0** before using this mode.
 The free allowance is finite. See [Modal budgets](https://modal.com/docs/guide/budgets).
+
+### Run from Android without the laptop
+
+Install the updated **Swara.apk** on an Android 8+ phone with a current
+Android System WebView. On the owner's phone, tap **Set up owner controls**,
+enter the private code from `.asr-panel/mobile-owner.txt` once, then tap
+**Connect this phone**. The owner code is reusable and grants control of
+this room. Keep it private. The app encrypts the saved code using Android
+Keystore. Neither caller needs a Modal login.
+
+1. Tap **Start Swara**. Allow time for the GPU to start and check speech.
+2. Tap **Share guest invite** before **Join my call**. Guests can open
+   the link in their browser or paste it into Swara. Each seat is unique.
+3. Choose different languages, confirm microphone sharing and voice
+   synthesis, then tap **Join call**. Wear headphones and keep Swara
+   in the foreground. Switching apps disconnects your seat.
+4. Use Android **Back** to return to the owner screen. Tap **Stop Swara**
+   and wait for **Swara is off**. Ending a call alone leaves the room
+   available for reconnection. A room closes after three minutes without
+   a speech request or 30 minutes total. A disconnected room can expire
+   sooner if the gateway scales down.
+
+The deployed **swara-phone** app hosts speech detection, pairing and
+WebSockets on one CPU container. A private single GPU worker handles ASR,
+translation and voice. Stop invalidates both invites immediately. Modal
+can still meter work in progress and idle time while containers scale to
+zero. A public page request can wake the CPU. Only the authenticated owner
+can start a room. No volume or always-on GPU is configured. Startup checks
+the same Starter credit estimate as desktop and fails closed on billing
+errors. Keep the workspace $0 limit in place.
+
+### Deploy or update the Android test build
+
+From the configured Windows checkout with its private model pack, synthetic
+test WAV and signed-in Modal workspace, verify billing first. Then run
+
+```powershell
+$env:PYTHONPATH=".asr-panel/modal-client;.asr-panel/demo-deps"
+.venv/Scripts/python.exe -X utf8 demo/deploy_mobile.py --zero-spend-verified
+pwsh -File android/build.ps1
+```
+
+Repeat deployment before building if the endpoint changed, to pin its exact
+origin. The script uses JDK 17, SDK platform 34 and build-tools 34.0.0.
+Install `.asr-panel/android/Swara.apk` over the prior test build. It also
+accepts legacy desktop invitations. Keep APKs, signing keys and pairing
+codes out of Git. To revoke all owner devices, replace the local code with
+24 newly generated random hex characters and redeploy. Forgetting a code
+on one phone only removes its local copy.
+
+Run `.venv/Scripts/python.exe -X utf8 demo/check_mobile.py` when the room is
+off to test an actual two-seat synthetic call. This consumes credits and
+stops the test room. To retire the deployment entirely, stop **swara-phone**
+in Modal Apps. Relaunching from Android then requires redeployment.
 
 ### Desktop shortcut
 
@@ -32,24 +86,6 @@ Optional **Quick replies** appear under matching captions. A small local
 nearest-neighbour classifier suggests fixed replies for greetings, audio
 checks, readiness, thanks and goodbyes. Tap one to send it as bilingual text.
 There is no automatic reply or additional GPU model.
-
-### Android test app
-
-Start **Swara** on the Windows laptop. Install **Swara.apk** on an Android
-8+ phone with a current Android System WebView. Use **Copy invite** for an
-unused seat and send the full link privately to that caller. Paste it in the
-app or share it to **Swara** as plain text. Choose a language, check the two
-consent boxes, tap **Join call** and grant microphone access. Keep the app
-in the foreground. Leaving it disconnects the caller. Stop the room on
-the laptop to release Modal. The existing QR codes still open browser calls.
-
-This is a foreground Android client for the laptop-hosted Modal room.
-It bundles the call page and microphone worklet and accepts full Swara
-Quick Tunnel invitations. Only join rooms from a trusted host. The phone
-does not need a Modal login. To build the debug-signed APK on Windows, run
-`pwsh -File android/build.ps1` with JDK 17, Android SDK platform 34,
-build-tools 34.0.0 and the configured Swara environment. The result is
-`.asr-panel/android/Swara.apk`. Keep the signing key and APK out of Git.
 
 ### Continuous turns and technical terms
 

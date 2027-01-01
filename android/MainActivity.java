@@ -54,8 +54,8 @@ public final class MainActivity extends Activity {
         panel.setPadding(dp(24), dp(36), dp(24), dp(20));
         scroll.addView(panel);
         label(panel, "SWARA    /    LIVE TRANSLATION", 13, true);
-        label(panel, "Join a call", 32, true);
-        label(panel, "Start Swara on the laptop. Use a different invite for each caller.", 17, false);
+        new Owner(this, panel, this::openRoom).show();
+        label(panel, "Join with an invite", 23, true);
         EditText link = new EditText(this);
         link.setHint("Paste your private invite");
         link.setSingleLine(true);
@@ -111,7 +111,8 @@ public final class MainActivity extends Activity {
                 if (site.equals(url.getScheme() + "://" + url.getAuthority()) && "GET".equals(request.getMethod())) {
                     try {
                         if (request.isForMainFrame() && "/".equals(url.getPath()))
-                            return new WebResourceResponse("text/html","UTF-8",getAssets().open("join.html"));
+                            return new WebResourceResponse("text/html","UTF-8",getAssets().open(
+                                site.equals(Gateway.URL) ? "phone.html" : "join.html"));
                         if ("/mic.js".equals(url.getPath()))
                             return new WebResourceResponse("application/javascript","UTF-8",getAssets().open("mic.js"));
                     } catch (IOException ignored) { /* fail closed */ }
