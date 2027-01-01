@@ -1,5 +1,34 @@
 # Swara · Voice call translator
 
+## Live call with a Modal GPU
+
+On the configured Windows laptop, close any previous Swara room. Check
+[Modal billing](https://modal.com/settings) for remaining compute credits
+and set the workspace **Spend limit** to **$0** before using this mode.
+The launcher asks you to confirm these settings. It cannot read your balance.
+The free allowance is finite. See [Modal budgets](https://modal.com/docs/guide/budgets).
+
+1. Run **[project-modal.cmd](project-modal.cmd)**. If prompted, authorize
+   the 12-hour login in your signed-in browser. Check the selected workspace.
+   Type **START** to mount the verified private Swara voice pack on Modal.
+   Only use a private workspace authorized for these models.
+2. Wait for the English → Malayalam synthesis checks and **Phone link verified**.
+   Open the [laptop dashboard](http://127.0.0.1:8779) and use a separate
+   invitation for each caller. Share only the second invite with your partner.
+3. Wear headphones, select different languages and agree to microphone sharing
+   and AI voice synthesis. Join and speak normally with a short pause between
+   sentences. No notebook or Send button is needed.
+4. Keep the terminal open and the laptop awake. Click **Stop session** or use
+   Ctrl+C when finished. The room expires after 30 minutes. The single GPU
+   worker (L40S, L4, A10 or T4) can scale down after two idle minutes, so the
+   next turn may be slow.
+
+The laptop detects speech on CPU. Cloudflare relays phone audio and captions.
+Modal receives detected phrases and runs Gama, Shruti, Bodhan and DhVaani.
+Captions arrive before voice audio. Use non-sensitive test speech only.
+The GPU worker uses an ephemeral app with no public inference endpoint or
+Modal storage volume. Initial model setup and uploads can take several minutes.
+
 ## Project hour · CPU call with optional Colab review
 
 Start **[project-hour.cmd](project-hour.cmd)** on the configured laptop

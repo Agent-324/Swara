@@ -71,6 +71,9 @@ from bridge import LANGS, ORIGIN, Participant, post
 
 
 class Room:
+    cloud = None
+    lifetime = 7200
+
     def __init__(self, session, classroom=None):
         self.classroom = classroom
         self.session = session
@@ -109,6 +112,10 @@ class Room:
                 or data.get("token") not in self.tokens
                 or data.get("lang") not in LANGS
                 or data.get("consent") is not True
+                or (
+                    self.cloud
+                    and (data.get("voice") is not True or data.get("cloud") != "Modal")
+                )
                 or (self.classroom and data.get("classroom") is not True)
             ):
                 await ws.close(code=4001, message=b"Invalid invitation")
@@ -122,7 +129,9 @@ class Room:
         if not self.ready or seat in self.people:
             await ws.close(code=4002, message=b"Seat in use or host not ready")
             return ws
-        if self.classroom:
+        if self.cloud:
+            person = self.cloud.caller(ws, data["lang"])
+        elif self.classroom:
             person = self.classroom.caller(ws, data["lang"], data.get("review") is True)
             person.tap = tap
         else:
@@ -210,6 +219,10 @@ class Room:
             "NETWORK_MODE",
             "Laptop only" if self.url == PUBLIC else "HTTPS · " + self.provider,
         )
+        if self.cloud:
+            page = page.replace("two hours", "30 minutes").replace(
+                "Voice ready", "Modal · Voice ready"
+            )
         return web.Response(text=page, content_type="text/html")
 
 
@@ -241,6 +254,8 @@ async def site(room, admin):
         async def asset(request):
             filename = "join.html" if request.path == "/" else "mic.js"
             body = (HERE / filename).read_bytes()
+            if filename == "join.html" and room.cloud:
+                body = room.cloud.page().encode("utf8")
             if filename == "join.html" and room.classroom:
                 body = body.replace(
                     b"const classroom = false;", b"const classroom = true;"
@@ -377,12 +392,16 @@ async def check_phones(room):
         await asyncio.sleep(10)
 
 
-async def main(args):
+async def main(args, cloud_worker=None):
     child = cloud = site1 = site2 = reader = checker = None
     async with ClientSession(timeout=ClientTimeout(total=4)) as session:
         room = Room(session)
         try:
-            if args.classroom:
+            if cloud_worker:
+                room.cloud = cloud_worker
+                room.lifetime = 1800
+                room.voice = True
+            elif args.classroom:
                 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
                 sys.path.extend([str(ROOT), str(CACHE / "mt/deps")])
                 from classroom import Classroom
@@ -448,11 +467,11 @@ async def main(args):
             print(
                 "Open "
                 + ADMIN
-                + " on this laptop. Two seats, expires in two hours. Ctrl+C to stop."
+                + f" on this laptop. Two seats, expires in {room.lifetime // 60} minutes. Ctrl+C to stop."
             )
             if not args.no_browser:
                 webbrowser.open(ADMIN)
-            deadline = time.monotonic() + 7200
+            deadline = time.monotonic() + room.lifetime
             while not room.stop.is_set() and time.monotonic() < deadline:
                 if cloud and cloud.returncode is not None:
                     print(
