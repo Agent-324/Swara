@@ -1,5 +1,7 @@
 # Swara · Voice call translator
 
+See the [implementation roadmap](docs/implementation-roadmap.md) for the simultaneous interpretation pilot, voice evaluation and release criteria.
+
 ## Live call with a Modal GPU
 
 Check
