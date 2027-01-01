@@ -14,6 +14,7 @@ from pathlib import Path
 
 import host
 import numpy as np
+import voice_codec
 from aiohttp import WSMsgType
 from bridge import Participant
 from foreground import Gate, load_detector, page
@@ -43,7 +44,7 @@ class Caller(Participant):
         await self.ws.send_json(dict(line, mine=True))
 
     async def listen(self):
-        gate = Gate(self.backend.detector, live_call=True)
+        gate = Gate(self.backend.detector, whole_turn=True)
         previous_end = None
         credit, stamp = 25, time.monotonic()
         async for msg in self.ws:
@@ -119,7 +120,11 @@ class Caller(Participant):
                             await self.ws.send_json(dict(line, mine=True))
                             caption = True
                             print("Caption %.2fs" % (time.monotonic() - start))
-                        elif caption and event.startswith(b"RIFF"):
+                        elif caption and event.startswith((b"RIFF", b"fLaC")):
+                            if event.startswith(b"fLaC") and not getattr(
+                                self.peer, "flac", False
+                            ):
+                                event = voice_codec.decode_voice(event)
                             await self.peer.ws.send_bytes(
                                 struct.pack("<BI", 1, last) + event
                             )
@@ -201,6 +206,8 @@ def make_worker(modal, app, *, shared=True):
         if name != "colab/setup_runtime.py":
             image = image.add_local_file(ROOT / name, "/swara/" + name)
     image = image.add_local_file(ROOT / "demo/spoken_time.py", "/swara/spoken_time.py")
+    image = image.add_local_file(ROOT / "demo/turn_audio.py", "/swara/turn_audio.py")
+    image = image.add_local_file(ROOT / "demo/voice_codec.py", "/swara/voice_codec.py")
     image = image.add_local_file(
         ROOT / "demo/shared_weights.py", "/swara/shared_weights.py"
     )
@@ -245,6 +252,10 @@ def make_worker(modal, app, *, shared=True):
             from colab.session import Swara
 
             self.engine = Swara(weight_bank=SharedWeights if shared else None)
+            # Capture only once the final tensor addresses are fixed. The
+            # memory comparison mode rebinds weights, so leave it eager.
+            if shared:
+                self.engine.asr.prepare_graph()
             if "CUDA0" not in subprocess.check_output(
                 [str(setup.MT / "llama13/llama-server"), "--list-devices"], text=True
             ):
@@ -252,19 +263,24 @@ def make_worker(modal, app, *, shared=True):
             print("Ready on", torch.cuda.get_device_name())
 
         @modal.method()
-        def turn(self, pcm, source, target, expressive=True, share=False):
+        def turn(
+            self, pcm, source, target, expressive=True, share=False, compressed=False
+        ):
             import numpy as np
             import torch
-            from spoken_time import spoken_hours
+            from turn_audio import memory_caption, memory_terms, render_turn
+            from voice_codec import decompress, encode_voice
 
             from colab.session import LANGS
             from tts.live import synthesize
 
+            if compressed:
+                pcm = decompress(pcm, 16000, 30)
             if (
                 source not in LANGS
                 or target not in LANGS
                 or source == target
-                or not 6400 <= len(pcm) <= 320000
+                or not 6400 <= len(pcm) <= 960000
             ):
                 raise ValueError("Invalid audio or language")
             if share and self.engine.bank is None:
@@ -273,17 +289,18 @@ def make_worker(modal, app, *, shared=True):
                 self.engine.bank = SharedWeights(self.engine)
             torch.cuda.reset_peak_memory_stats()
             samples = np.frombuffer(pcm, "<i2").astype("float32") / 32768
-            turn = self.engine.caption(samples, source, target)
+            text = self.engine.transcribe(samples, source)
+            if source == "en":
+                text = memory_terms(text)
+            turn = self.engine.translate(text, target)
+            if target == "ml":
+                turn["translation"] = memory_caption(text, turn["translation"])
             yield turn
             if self.engine.bank:
                 self.engine.bank.activate("voice")
-            turn = dict(turn, translation=spoken_hours(turn["translation"]))
-            packet = (
-                json.dumps(turn, ensure_ascii=False).encode()
-                + b"\n"
-                + samples.tobytes()
+            audio = render_turn(
+                self.engine.voice, turn, samples, synthesize, expressive
             )
-            audio = synthesize(self.engine.voice, packet, expressive=expressive)
             free, total = torch.cuda.mem_get_info()
             print(
                 "VRAM MiB · torch peak allocated, peak reserved, device used at end:",
@@ -296,7 +313,7 @@ def make_worker(modal, app, *, shared=True):
                     )
                 ),
             )
-            yield audio
+            yield encode_voice(audio) if compressed else audio
 
         @modal.exit()
         def close(self):
@@ -306,8 +323,8 @@ def make_worker(modal, app, *, shared=True):
     return Engine
 
 
-def sample():
-    with wave.open(str(host.CACHE / "Swara-colab-synthetic-test.wav")) as clip:
+def sample(filename="Swara-colab-synthetic-test.wav"):
+    with wave.open(str(host.CACHE / filename)) as clip:
         if clip.getnchannels() != 1 or clip.getsampwidth() != 2:
             raise ValueError("Expected mono synthetic test")
         data = np.frombuffer(clip.readframes(clip.getnframes()), "<i2").astype(
@@ -454,7 +471,12 @@ def main(desktop=None):
                 return
 
             def stream(pcm, source, target):
-                return worker.turn.remote_gen.aio(pcm, source, target, expressive)
+                compressed = voice_codec.soundfile is not None
+                if compressed:
+                    pcm = voice_codec.compress(pcm, 16000)
+                return worker.turn.remote_gen.aio(
+                    pcm, source, target, expressive, False, compressed
+                )
 
             backend.stream = stream
             backend.desktop = desktop

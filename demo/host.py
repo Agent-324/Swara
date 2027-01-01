@@ -131,6 +131,7 @@ class Room:
             return ws
         if self.cloud:
             person = self.cloud.caller(ws, data["lang"])
+            person.flac = data.get("flac") is True
         elif self.classroom:
             person = self.classroom.caller(ws, data["lang"], data.get("review") is True)
             person.tap = tap

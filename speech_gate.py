@@ -18,9 +18,10 @@ def load_detector():
 
 class Gate:
     """One recurrent state per socket. Packet indices refer to original input time."""
-    def __init__(self, detector, *, live_call=False):
+    def __init__(self, detector, *, live_call=False, whole_turn=False):
         self.detector = detector
         self.live_call = live_call
+        self.whole_turn = whole_turn
         self.h = np.zeros((1, 1, 128), dtype=np.float32)
         self.c = self.h.copy()
         self.pending = np.zeros(64, dtype=np.float32)
@@ -67,7 +68,12 @@ class Gate:
                 yield index, audio, False
         self.count += 1
         final = flush or sequence - self.last >= 4 or self.count >= 375
-        if self.live_call:
+        if self.whole_turn:
+            # The Modal worker can translate one 30 s turn. Quiet vowels and
+            # short breaths aren't endpoints. Preserve the short-answer path.
+            gap = 6 if self.last - self.onset >= 35 else 4
+            final = flush or sequence - self.last >= gap or self.count >= 375
+        elif self.live_call:
             # 80 ms frames. Seek a short pause after 3.2 s, then a low-energy
             # boundary after 5 s. A hard cap keeps the reference below 10 s.
             pause = self.count >= 40 and sequence - self.last >= 2

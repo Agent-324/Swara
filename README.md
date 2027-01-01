@@ -33,6 +33,44 @@ nearest-neighbour classifier suggests fixed replies for greetings, audio
 checks, readiness, thanks and goodbyes. Tap one to send it as bilingual text.
 There is no automatic reply or additional GPU model.
 
+### Android test app
+
+Start **Swara** on the Windows laptop. Install **Swara.apk** on an Android
+8+ phone with a current Android System WebView. Use **Copy invite** for an
+unused seat and send the full link privately to that caller. Paste it in the
+app or share it to **Swara** as plain text. Choose a language, check the two
+consent boxes, tap **Join call** and grant microphone access. Keep the app
+in the foreground. Leaving it disconnects the caller. Stop the room on
+the laptop to release Modal. The existing QR codes still open browser calls.
+
+This is a foreground Android client for the laptop-hosted Modal room.
+It bundles the call page and microphone worklet and accepts full Swara
+Quick Tunnel invitations. Only join rooms from a trusted host. The phone
+does not need a Modal login. To build the debug-signed APK on Windows, run
+`pwsh -File android/build.ps1` with JDK 17, Android SDK platform 34,
+build-tools 34.0.0 and the configured Swara environment. The result is
+`.asr-panel/android/Swara.apk`. Keep the signing key and APK out of Git.
+
+### Continuous turns and technical terms
+
+The Modal call waits for a speech break (320 ms on short answers and
+480 ms on longer turns). A 30-second safety limit still applies. After
+the turn ends it translates the full transcript once, then synthesizes
+shorter sections internally and sends one joined clip. Long answers take
+longer to play and their cadence depends on the translated word order.
+Compatible clients receive lossless FLAC. Other clients receive WAV.
+
+English recognition uses hardware context to distinguish DRAM and VRAM
+from common transcription errors. The Malayalam voice reads them as
+**ഡി റാം** and **വി റാം**. This heuristic can still confuse names or
+voltage-regulator terminology. Check the original caption first, then
+the translated caption and finally the replay to isolate an error.
+
+For a synthetic two-seat regression, run `powershell -File demo/turn_samples.ps1`
+then `.venv\Scripts\python.exe -X utf8 demo/check_launcher.py --turns`.
+This uses Modal credits. It checks the two memory terms and a continuous
+English sentence, writes test WAVs under `.asr-panel` and verifies shutdown.
+
 ### Terminal alternative
 
 1. Run **[project-modal.cmd](project-modal.cmd)**. If prompted, authorize

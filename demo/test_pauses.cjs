@@ -17,3 +17,5 @@ assert.equal(schedule("voice",1.9,200),2.1);
 assert.equal(schedule("voice",2.8,320),2.8);
 assert.equal(schedule("voice",2.1,1000),2.1+0.32);
 assert.equal(schedule("original",2.1,320),2.1);
+// A long translation must not drop the next utterance at the old 12 s cap.
+assert.equal(schedule("voice",19.5,0),19.5);

@@ -113,8 +113,17 @@ class Swara:
             self.bank.activate("voice")
         return turn, synthesize(self.voice, data)
 
-    @torch.inference_mode()
     def caption(self, samples, source, target):
+        return self.translate(self.transcribe(samples, source), target)
+
+    @torch.inference_mode()
+    def transcribe(self, samples, source):
+        # A completed turn has no provisional captions. Skip the duplicate
+        # Gama pass when the same primary Shruti transcript is available.
+        if source != "en":
+            primary = shruti_review.recognize(samples, source)
+            if primary and primary.strip():
+                return primary
         if self.bank:
             self.bank.activate("asr")
         stream = gama_stream.Stream(self.asr, source, chunk=1)
@@ -122,10 +131,11 @@ class Swara:
             text = stream.live_frame(
                 samples[start : start + 1280], final=start + 1280 >= len(samples)
             )
-        if source != "en":
-            text = shruti_review.recognize(samples, source) or text
         if not text.strip():
             raise ValueError("No speech recognized. Check the input language.")
+        return text
+
+    def translate(self, text, target):
         turn = {"text": text, "target": target}
         status, result = self.mt.translate(turn)
         if status != 200:

@@ -113,7 +113,9 @@ class Bodhan:
             "prompt": f"<|turn>user\n{content}<turn|>\n<|turn>model\n{prefix}",
             "stop": ["<turn|>"],
             "temperature": 0,
-            "n_predict": 96,
+            # A translated paragraph may exceed the short-phrase budget,
+            # especially when splitting Indian scripts into tokens.
+            "n_predict": min(640, max(96, len(text) * 2)),
             "seed": 42,
         }
         req = Request(

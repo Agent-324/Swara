@@ -1,6 +1,7 @@
 """Integration check of the real launcher. Uses Modal credits and synthetic speech."""
 
 import asyncio
+import os
 import sys
 import threading
 import time
@@ -10,6 +11,7 @@ import launcher
 
 
 def check():
+    os.environ["SWARA_TEST_TIMING"] = "1"
     root = tk.Tk()
     root.withdraw()
     app = launcher.Window(root)
@@ -21,7 +23,7 @@ def check():
         try:
             from check_modal import check as call
 
-            asyncio.run(call())
+            asyncio.run(call(turns="--turns" in sys.argv))
         except Exception as exc:  # noqa: BLE001 - redact private WebSocket URLs
             errors.append(type(exc).__name__)
         finally:

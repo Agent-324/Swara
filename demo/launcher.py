@@ -160,6 +160,10 @@ class Controller:
             if self.cancel.is_set():
                 self.interrupt()
             for line in proc.stdout:
+                if os.environ.get("SWARA_TEST_TIMING") == "1" and re.fullmatch(
+                    r"(Voice|Caption) [0-9.]+s", line.strip()
+                ):
+                    print("Host", line.strip(), flush=True)
                 if not line.startswith(PREFIX):
                     continue
                 event = json.loads(line[len(PREFIX) :])

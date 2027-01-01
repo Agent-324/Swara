@@ -297,9 +297,9 @@
       if (
         !s[kind] ||
         s[kind] < ctx.currentTime ||
-        s[kind] > ctx.currentTime + (original ? 0.5 : 12)
+        s[kind] > ctx.currentTime + (original ? 0.5 : 90)
       ) {
-        if (!original && s[kind] > ctx.currentTime + 12) {
+        if (!original && s[kind] > ctx.currentTime + 90) {
           el("notice").textContent =
             "Playback is behind. Tap Translation to hear this phrase.";
           return;
@@ -364,7 +364,7 @@
             : new Int16Array(data.slice(1));
           if (s.voiceEnabled) {
             s.frames.set(++s.frame, audio);
-            s.frames.delete(s.frame - 400);
+            s.frames.delete(s.frame - 800);
           }
           if (!el("hear").checked) return;
           const buffer = s.ctx.createBuffer(1, audio.length, 16000);
@@ -527,6 +527,7 @@
               classroom,
               review: classroom && el("review").checked,
               lang: s.lang,
+              flac: !!document.createElement("audio").canPlayType("audio/flac"),
               voice: s.voiceOK,
             }),
           );

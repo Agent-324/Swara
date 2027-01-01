@@ -1,7 +1,7 @@
 """Time-share one GPU allocation between the serial ASR and synthesis steps.
 
-Used only by the single-input Modal worker. No quantization, no graphs, and
-no concurrent model calls. Never hold activations across a bank switch.
+Used only by the single-input Modal worker. Capture ASR graphs only after
+binding the slab. Never overlap models or hold activations across a switch.
 """
 
 import torch
