@@ -27,6 +27,7 @@ from private_pack import PACK, build
 class Caller(Participant):
     async def listen(self):
         gate = Gate(self.backend.detector, live_call=True)
+        previous_end = None
         credit, stamp = 25, time.monotonic()
         async for msg in self.ws:
             if msg.type != WSMsgType.BINARY or len(msg.data) != 2560:
@@ -54,11 +55,15 @@ class Caller(Participant):
                     await self.ws.send_json({"type": "notice", "text": text})
                     continue
                 first = gate.onset
-                self.turns.put_nowait((first, last, self.phrase(first, last)))
+                gap = 0 if previous_end is None else first - previous_end - 1
+                previous_end = gate.strong
+                self.turns.put_nowait(
+                    (first, last, self.phrase(first, last), max(0, gap))
+                )
 
     async def deliver(self, lock):
         while True:
-            first, last, pcm = await self.turns.get()
+            first, last, pcm, gap = await self.turns.get()
             start = time.monotonic()
             caption = False
             try:
@@ -71,6 +76,7 @@ class Caller(Participant):
                                 "type": "line",
                                 "onset": first,
                                 "last": last,
+                                "pauseMs": min(320, gap * 80),
                                 "target": self.peer.lang,
                                 "text": event["text"],
                                 "translation": event["translation"],
@@ -207,8 +213,9 @@ def make_worker(modal, app):
             print("Ready on", torch.cuda.get_device_name())
 
         @modal.method()
-        def turn(self, pcm, source, target):
+        def turn(self, pcm, source, target, expressive=True):
             import numpy as np
+            import torch
             from spoken_time import spoken_hours
 
             from colab.session import LANGS
@@ -221,6 +228,7 @@ def make_worker(modal, app):
                 or not 6400 <= len(pcm) <= 320000
             ):
                 raise ValueError("Invalid audio or language")
+            torch.cuda.reset_peak_memory_stats()
             samples = np.frombuffer(pcm, "<i2").astype("float32") / 32768
             turn = self.engine.caption(samples, source, target)
             yield turn
@@ -230,7 +238,20 @@ def make_worker(modal, app):
                 + b"\n"
                 + samples.tobytes()
             )
-            yield synthesize(self.engine.voice, packet)
+            audio = synthesize(self.engine.voice, packet, expressive=expressive)
+            free, total = torch.cuda.mem_get_info()
+            print(
+                "VRAM MiB · torch peak allocated, peak reserved, device used at end:",
+                *(
+                    n // 2**20
+                    for n in (
+                        torch.cuda.max_memory_allocated(),
+                        torch.cuda.max_memory_reserved(),
+                        total - free,
+                    )
+                ),
+            )
+            yield audio
 
         @modal.exit()
         def close(self):
@@ -258,28 +279,43 @@ def sample():
         )
 
 
-def verify(events):
+def verify(events, target="ml"):
     line, sound = events
+    start, end = {
+        "ml": (0xD00, 0xD7F),
+        "ta": (0xB80, 0xBFF),
+        "hi": (0x900, 0x97F),
+        "en": (97, 122),
+    }[target]
     if not line["text"].strip() or not any(
-        0xD00 <= ord(c) <= 0xD7F for c in line["translation"]
+        start <= ord(c) <= end for c in line["translation"].lower()
     ):
-        raise ValueError("No Malayalam caption")
+        raise ValueError(f"No {target} caption")
     with wave.open(io.BytesIO(sound)) as w:
+        signal = np.frombuffer(w.readframes(w.getnframes()), "<i2")
         if (
             w.getframerate() != 24000
+            or w.getnchannels() != 1
             or w.getsampwidth() != 2
             or w.getnframes() < 2400
-            or np.frombuffer(w.readframes(w.getnframes()), "<i2").std() < 10
+            or signal.std() < 10
         ):
             raise ValueError("No audible voice")
     print("Synthetic test:", line["text"], "→", line["translation"])
+    return (
+        np.interp(np.arange(0, len(signal), 1.5), np.arange(len(signal)), signal)
+        .astype("<i2")
+        .tobytes()
+    )
 
 
 def main():
     import modal
 
     host.dependencies(False)
-    for port in (8778, 8779):
+    checking = "--check-only" in sys.argv
+    expressive = "--standard-voice" not in sys.argv
+    for port in () if checking else (8778, 8779):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", port))
     clip = sample()
@@ -309,10 +345,11 @@ def main():
         Worker = make_worker(modal, app)
         with app.run():
             worker = Worker()
-            for label in ("Cold", "Warm"):
+
+            def check(label, pcm, source, target, mode):
                 start = time.monotonic()
                 events = []
-                for event in worker.turn.remote_gen(clip, "en", "ml"):
+                for event in worker.turn.remote_gen(pcm, source, target, mode):
                     events.append(event)
                     print(
                         label,
@@ -320,8 +357,31 @@ def main():
                         round(time.monotonic() - start, 2),
                         "s",
                     )
-                verify(events)
-            backend.stream = worker.turn.remote_gen.aio
+                return verify(events, target)
+
+            check("Cold", clip, "en", "ml", expressive)
+            reply = check("Warm", clip, "en", "ml", expressive)
+            if checking:
+                for pcm, source, target in [
+                    (clip, "en", "ta"),
+                    (clip, "en", "hi"),
+                    (reply, "ml", "en"),
+                    (clip, "en", "ml"),
+                ]:
+                    for mode in (False, True):
+                        check(
+                            f"{source}-{target} expressive={mode}",
+                            pcm,
+                            source,
+                            target,
+                            mode,
+                        )
+                return
+
+            def stream(pcm, source, target):
+                return worker.turn.remote_gen.aio(pcm, source, target, expressive)
+
+            backend.stream = stream
             args = Namespace(
                 local=False, backup=False, no_browser="--no-browser" in sys.argv
             )

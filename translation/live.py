@@ -116,7 +116,12 @@ class LocalTranslation:
                     "--no-warmup",
                     "--log-disable",
                 ]
-                args += ["--fit", "on", "--fit-target", "256"] if gpu else ["-ngl", "0"]
+                # Single-turn requests can process a long prompt in smaller
+                # batches. Keep the full context and model precision.
+                if gpu:
+                    args += ["--fit", "on", "--fit-target", "256", "-ub", "128"]
+                else:
+                    args += ["-ngl", "0"]
                 self.process = subprocess.Popen(
                     args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
                 )

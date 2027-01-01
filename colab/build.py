@@ -15,6 +15,7 @@ SOURCES = [
     "tts/live.py",
     "tts/service.py",
     "tts/delivery.py",
+    "tts/performance.py",
     "colab/setup_runtime.py",
     "colab/session.py",
 ]

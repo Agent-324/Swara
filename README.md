@@ -29,6 +29,16 @@ Captions arrive before voice audio. Use non-sensitive test speech only.
 The GPU worker uses an ephemeral app with no public inference endpoint or
 Modal storage volume. Initial model setup and uploads can take several minutes.
 
+Expressive delivery is the default for new Modal rooms. Run
+`project-modal.cmd --standard-voice` for the previous pitch and energy
+settings. Run `project-modal.cmd --check-only` to compare four target
+languages on synthetic speech without starting a call. This uses compute
+credits. The terminal reports PyTorch peak allocations and total device
+memory in use at the end of each turn. The latter includes other processes
+such as Bodhan and can miss transient peaks.
+
+See the [speech synthesis notes](tts/README.md) for the local listening test.
+
 ## Project hour · CPU call with optional Colab review
 
 Start **[project-hour.cmd](project-hour.cmd)** on the configured laptop

@@ -81,6 +81,28 @@ def resampler():
     return torchaudio.transforms.Resample(16000, 24000, dtype=torch.float32)
 
 
+def deliver(reference, generated, *, target, expressive=False):
+    from .delivery import transfer_pitch
+
+    x = trim(reference)
+    try:
+        adjusted = transfer_pitch(x, generated, expressive=expressive)
+        if np.isfinite(adjusted).all():
+            generated = adjusted
+    except (RuntimeError, ValueError):
+        pass
+    y = trim_lead(generated)
+    if expressive:
+        from .performance import restore_spaces
+
+        # Endpoint detection appends silence. Do not map it over final syllables.
+        y = restore_spaces(x, y)
+        reference = x
+    # Short syllables in the Malayalam renders were clearer with the
+    # longer RMS envelope. Retain the faster pitch tracker in every language.
+    return shape(reference, y, expressive and target != "ml")
+
+
 def synthesize(model, packet, *, expressive=False, cached=True):
     import torch
     import torchaudio
@@ -95,28 +117,22 @@ def synthesize(model, packet, *, expressive=False, cached=True):
         if cached
         else torchaudio.functional.resample(waveform, 16000, 24000)
     )
-    seconds = target_seconds(len(x) / 16000, data["translation"], data["target"])
+    text = data["translation"]
+    if expressive:
+        from .performance import spoken_text
+
+        text = spoken_text(data["text"], text, data["target"])
+    seconds = target_seconds(len(x) / 16000, text, data["target"])
     model.net.forward_text_inference_gt_duration.separate = data["target"] == "ml"
     bank = getattr(model, "decoder_weights", None)
     if bank is not None:
         bank.use("ml" if data["target"] == "ml" else "other")
-    y = model.speak(ref, data["text"], data["translation"], 8, seconds)
-    from .delivery import transfer_pitch
-
-    try:
-        adjusted = transfer_pitch(x, y, expressive=expressive)
-        if np.isfinite(adjusted).all():
-            y = adjusted
-    except (RuntimeError, ValueError):
-        pass
-    # Keep the onset and release for the energy guide. The acoustic prompt
-    # itself is trimmed so padding cannot lengthen the generated speech.
+    y = model.speak(ref, data["text"], text, 8, seconds)
+    y = deliver(reference, y, target=data["target"], expressive=expressive)
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
         wav.setparams((1, 2, 24000, 0, "NONE", ""))
-        wav.writeframes(
-            (shape(reference, trim_lead(y), expressive) * 32767).astype("<i2").tobytes()
-        )
+        wav.writeframes((y * 32767).astype("<i2").tobytes())
     return out.getvalue()
 
 

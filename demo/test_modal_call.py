@@ -63,6 +63,7 @@ class CloudTest(unittest.IsolatedAsyncioTestCase):
         class Gate:
             def __init__(self, *args, **kwargs):
                 self.onset = 1
+                self.strong = 4
 
             def feed(self, i, pcm):
                 yield i, pcm, i == 4

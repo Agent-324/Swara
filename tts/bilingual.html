@@ -52,9 +52,15 @@ const pick=by("sample"),dir=by("direction"),fx=by("delivery");
 const fields=["Words missing or jumbled","Too fast","Robotic noise","Wrong emotion"];
 const axes=["Clarity","Speaker identity","Emotion","Rhythm & pauses"];
 const labels=["A","B","Tie","Neither"];
-const names={dh:"DhVaani",dhee:"Dhee-Indic-F5"};
+const comparison=Object.hasOwn(data[0].spans,"expressive");
+const names=comparison?{standard:"Standard",expressive:"Expressive"}:{dh:"DhVaani",dhee:"Dhee-Indic-F5"};
+if(comparison){
+ fx.value="";fx.hidden=true;
+ document.querySelector("h1").textContent="Which translation keeps the speaker’s delivery?";
+ document.querySelector("h1 + p").textContent="Both versions use the same DhVaani recording. Listen for phrasing, emotion, emphasis and pauses. Choose Tie if you hear no difference.";
+}
 const takes={HAP:"happy",ANG:"angry",SAD:"sad",NEU:"neutral",FEA:"fearful"};
-const key="swara-bilingual-v2-"+data.map(r=>r.id+r.lang+r.spans.ref).join("-");
+const key=(comparison?"swara-performance-v1-":"swara-bilingual-v2-")+data.map(r=>r.id+r.lang+r.spans.ref).join("-");
 let store={};try{store=JSON.parse(localStorage.getItem(key))||{}}catch{}
 let row,entry,versions,shown=false;
 function save(){
@@ -91,7 +97,8 @@ function show(){
  row=data[Number(pick.value)];
  const mate=dir.value==="ml"?data[Number(pick.value)^1]:null;
  const previous=mate&&mate.src===row.src?store[mate.id]?.order:null;
- const state=store[row.id]??={order:previous??(Math.random()<.5?["dh","dhee"]:["dhee","dh"])};
+ const options=Object.keys(names);
+ const state=store[row.id]??={order:previous??(Math.random()<.5?options:options.reverse())};
  versions=state.order;
  entry=state[fx.value||"raw"]??={ratings:{},issues:{A:{},B:{}}};
  by("count").textContent="Clip "+(pick.selectedIndex+1)+" of "+pick.length;
@@ -105,7 +112,7 @@ function show(){
   by("span"+side).textContent=seconds.toFixed(2)+" s · "+(Math.abs(diff)<.01?"same span":Math.abs(diff).toFixed(2)+" s "+(diff<0?"shorter":"longer"));
   by(side).parentElement.querySelectorAll("input").forEach((c,j)=>c.checked=!!entry.issues[side][fields[j]])
  });
- shown=false;by("result").textContent="";by("reveal").textContent="Reveal models";paint();save()
+ shown=false;by("result").textContent="";by("reveal").textContent=comparison?"Reveal versions":"Reveal models";paint();save()
 }
 function populate(){
  pick.replaceChildren();
@@ -118,7 +125,7 @@ function populate(){
  show()
 }
 by("reveal").onclick=()=>{
- shown=!shown;by("reveal").textContent=shown?"Hide models":"Reveal models";
+ shown=!shown;by("reveal").textContent=(shown?"Hide ":"Reveal ")+(comparison?"versions":"models");
  by("result").textContent=shown?"A · "+names[versions[0]]+"    /    B · "+names[versions[1]]+(takes[row.emotion]?"    /    Source performance · "+takes[row.emotion]:""):""
 };
 by("contrast").onclick=()=>{pick.selectedIndex=pick.selectedIndex^1;show()};

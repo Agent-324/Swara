@@ -1,5 +1,40 @@
 # Zero-shot voice cloning for Swara
 
+## Expressive delivery in Modal calls
+
+The caller’s current phrase conditions DhVaani. The expressive setting
+follows pitch changes over 110 ms of voiced speech and adjusts emphasis.
+Malayalam keeps the more conservative RMS loudness envelope. Pitch shifts
+are bounded to three semitones and level corrections to four decibels.
+Only the spoken version can receive an extra hesitation when the transcript
+contains a recognized filler at the start or near a translated clause break.
+
+The processor can lengthen a nearby quiet interval by up to 180 ms total
+per phrase. It skips the change if the translation lacks a matching break.
+For some soft, unvoiced events inside breaks it generates filtered noise
+following the source envelope. Breath detection is heuristic. Real breaths
+can be missed, and other soft noises can trigger it. No input audio is
+inserted into the synthesized waveform. The separate original-audio channel
+still carries the live microphone when enabled. Playback can restore up to
+320 ms between consecutive phrases, accounting for the time already elapsed.
+These controls approximate delivery. They cannot reconstruct every hesitation,
+emotion, laugh or word-level stress across different languages.
+
+To compare delivery offline, first prepare the bilingual renders below.
+Then run the following in the configured Windows project directory.
+
+```powershell
+$env:PYTHONPATH = ".asr-panel/tts/deps;tts;."
+$env:CUDA_VISIBLE_DEVICES = "-1"
+& .gama-env/Scripts/python.exe -X utf8 tts/evaluate_delivery.py --check-ml
+```
+
+Open `.asr-panel/tts/bilingual/performance.html`. Both alternatives use the
+same underlying DhVaani waveform. This isolates pitch, loudness and spacing.
+The panel excludes text changes, live segmentation and network playback.
+The 14 examples served as a development set. Correlations and ASR character
+edits cannot establish a listener’s impression of emotion or identity.
+
 ## Live translated voice
 
 Swara can play an incoming caller’s translation locally using DhVaani 0.5. Get the speaker’s permission and use headphones. Choose **Translate into**, enable **Play translation in the speaker’s voice**, wait for **Ready**, then start captions. Muting the original call player is optional. The other endpoint hears its normal WebRTC stream. No voice enrolment or fine-tuning is required.
@@ -95,7 +130,7 @@ Open `.asr-panel/tts/compare-decoder.html`. The comparison, audio and checkpoint
 
 ### Malayalam adaptation and delivery
 
-The live worker caches its resampling filter and the eight-step solver schedule. It reuses the guidance inputs within each phrase and avoids inspecting CUDA scalars on each step. The original step count and guidance weights stay fixed. In the optional expressive mode, voiced pitch follows a 90 ms window on the voiced track, with the previous three-semitone limit. A short filter smooths loudness in decibels, with the existing four-decibel gain limit. Use `--base-voice` on the server to compare with the previous worker.
+The live worker caches its resampling filter and the eight-step solver schedule. It reuses the guidance inputs within each phrase and avoids inspecting CUDA scalars on each step. The original step count and guidance weights stay fixed. In the optional expressive mode, voiced pitch follows a 110 ms window on the voiced track, with the previous three-semitone limit. A short filter smooths loudness in decibels, with the existing four-decibel gain limit. Use `--base-voice` on the server to compare with the previous worker.
 
 The offline trainer learns additive Malayalam character embeddings using flow matching. It freezes the decoder, encoder, original embeddings and vocoder. The optional worker path appends the learned rows once and maps only Malayalam target tokens to them. Reference tokens, English inside a Malayalam sentence and other target languages keep the original rows. A missing or invalid adapter falls back to the stock embeddings. Neither path adds a second synthesis pass.
 

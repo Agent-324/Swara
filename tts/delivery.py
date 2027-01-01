@@ -19,17 +19,16 @@ def transfer_pitch(reference, generated, *, expressive=True):
     indices, dst = voiced(pitch)
     if min(len(src), len(dst)) < 20 or abs(np.median(src) - np.median(dst)) > 6:
         return generated
-    delta = (
-        np.interp(np.linspace(0, 1, len(dst)), np.linspace(0, 1, len(src)), src) - dst
-    )
+    guide = np.interp(np.linspace(0, 1, len(dst)), np.linspace(0, 1, len(src)), src)
+    delta = guide - dst
     # Follow shorter inflections while keeping the original range limit.
-    width, weight = (9, 0.93) if expressive else (13, 0.83)
+    width = 11 if expressive else 13
     shift = np.convolve(
         np.pad(np.clip(delta, -5, 5), width // 2, mode="edge"),
         np.ones(width) / width,
         mode="valid",
     )
-    shift = np.clip(shift * weight, -3.0, 3.0)
+    shift = np.clip(shift * 0.83, -3.0, 3.0)
     if np.max(abs(shift)) < 0.5:
         return generated
     manipulation = call([snd, pitch], "To Manipulation")

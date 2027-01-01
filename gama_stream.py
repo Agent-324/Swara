@@ -108,11 +108,13 @@ class Gama:
                                  map_location="cpu", weights_only=True)
         self.device = device
         self.dtype = torch.float16 if device == "cuda" else torch.float32
-        self.weights = {k: v.to(device, dtype=self.dtype) for k, v in weights.items()}
+        # The predictor and the feature extractor own their tensors separately.
+        prefix = "decoder.prediction.dec_rnn.lstm."
+        self.weights = {k: v.to(device, dtype=self.dtype) for k, v in weights.items()
+                        if not k.startswith((prefix, "preprocessor.featurizer."))}
         self.window = weights["preprocessor.featurizer.window"].to(device)
         self.filters = weights["preprocessor.featurizer.fb"].to(device).squeeze(0)
         self.predictor = torch.nn.LSTM(640, 640, 2, batch_first=True)
-        prefix = "decoder.prediction.dec_rnn.lstm."
         self.predictor.load_state_dict({k.removeprefix(prefix): v for k, v in weights.items()
                                         if k.startswith(prefix)})
         self.predictor.to(device, dtype=self.dtype).eval()
@@ -122,6 +124,11 @@ class Gama:
         positions = torch.stack([angles.sin(), angles.cos()], dim=-1).flatten(1).to(self.dtype)
         self.positions = [self.linear(positions, f"encoder.layers.{i}.self_attn.linear_pos")
                           .view(-1, 8, 128).transpose(0, 1) for i in range(24)]
+        # Attention only needs the projected positions after initialization.
+        for i in range(24):
+            key = f"encoder.layers.{i}.self_attn.linear_pos"
+            del self.weights[key + ".weight"]
+            self.weights.pop(key + ".bias", None)
         self.graphs = {}
 
     @torch.inference_mode()

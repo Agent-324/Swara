@@ -19,7 +19,7 @@ if errorlevel 1 (
 if not exist ".asr-panel\Swara-colab-synthetic-test.wav" (
     powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile((Join-Path (Get-Location) '.asr-panel\Swara-colab-synthetic-test.wav')); $s.Speak('Hello, the library closes at four this afternoon.'); $s.Dispose()" || goto failed
 )
-"%PY%" -X utf8 -u demo\modal_call.py && exit /b 0
+"%PY%" -X utf8 -u demo\modal_call.py %* && exit /b 0
 :failed
 echo Swara did not start. Check login, free credits, model files and ports 8778 and 8779.
 pause

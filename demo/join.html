@@ -286,13 +286,14 @@
       if (classroom) window.speechSynthesis?.cancel();
       check();
     }
-    function play(s, buffer, kind) {
+    function play(s, buffer, kind, pauseMs = 0) {
       if (s !== active) return;
       const ctx = s.ctx,
         node = ctx.createBufferSource();
       node.buffer = buffer;
       node.connect(ctx.destination);
       const original = kind === "original";
+      const previousEnd = s[kind];
       if (
         !s[kind] ||
         s[kind] < ctx.currentTime ||
@@ -304,6 +305,11 @@
           return;
         }
         s[kind] = ctx.currentTime + (original ? 0.12 : 0.015);
+      }
+      // Network time may already have supplied the pause. Never add a
+      // second gap, delay the first phrase or extend a playback backlog.
+      if (!original && previousEnd && previousEnd - ctx.currentTime < 0.6 && pauseMs > 0) {
+        s[kind] = Math.max(s[kind], previousEnd + Math.min(320, pauseMs) / 1000);
       }
       node.start(s[kind]);
       s[kind] += buffer.duration;
@@ -373,7 +379,7 @@
           s.decoding = s.decoding
             .then(() => s.ctx.decodeAudioData(data.slice(5)))
             .then((buffer) => {
-              play(s, buffer, "voice");
+              play(s, buffer, "voice", Number(box?.dataset.pauseMs));
               replayButton(s, box, "Translation", buffer);
             })
             .catch(() => {
@@ -429,6 +435,7 @@
         history.prepend(box);
         if (!m.mine) {
           box.dataset.turn = m.last;
+            box.dataset.pauseMs = m.pauseMs || 0;
           rememberOriginal(s, box, m.onset, m.last);
           if (classroom) {
             const button = document.createElement("button");
