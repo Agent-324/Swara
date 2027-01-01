@@ -394,6 +394,7 @@ async def check_phones(room):
 
 async def main(args, cloud_worker=None):
     child = cloud = site1 = site2 = reader = checker = None
+    desktop = getattr(cloud_worker, "desktop", None)
     async with ClientSession(timeout=ClientTimeout(total=4)) as session:
         room = Room(session)
         try:
@@ -444,6 +445,8 @@ async def main(args, cloud_worker=None):
                 )
                 reader = asyncio.create_task(tunnel(room, cloud))
                 for _ in range(150):
+                    if desktop and desktop.stop.is_set():
+                        return
                     if reader.done():
                         await asyncio.gather(reader, return_exceptions=True)
                         break
@@ -473,6 +476,10 @@ async def main(args, cloud_worker=None):
                 webbrowser.open(ADMIN)
             deadline = time.monotonic() + room.lifetime
             while not room.stop.is_set() and time.monotonic() < deadline:
+                if desktop:
+                    if desktop.stop.is_set():
+                        break
+                    desktop.update(room, deadline)
                 if cloud and cloud.returncode is not None:
                     print(
                         "Phone link ended. Restart for fresh links. Local seats still available."

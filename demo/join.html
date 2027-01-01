@@ -418,7 +418,7 @@
       }
       if (m.type === "draft") el("draft").textContent = m.text;
       if (m.type === "notice") el("notice").textContent = m.text;
-      if (m.type === "line" || m.type === "review") {
+      if (m.type === "line" || m.type === "review" || m.type === "quick") {
         const box = document.createElement("article"),
           who = document.createElement("small"),
           src = document.createElement("div"),
@@ -427,16 +427,38 @@
         else el("draft").textContent = "";
         who.textContent = m.mine ? "You · sent to partner" : "Partner";
         if (m.type === "review") who.textContent += " · Colab review";
+        if (m.type === "quick") who.textContent += " · Text reply";
         src.textContent = m.text;
         tgt.textContent = m.translation;
         tgt.lang = m.target || s.lang;
         box.append(who, src, tgt);
         const history = el("history");
         history.prepend(box);
-        if (!m.mine) {
+        if (!m.mine && m.type !== "quick") {
           box.dataset.turn = m.last;
-            box.dataset.pauseMs = m.pauseMs || 0;
+          box.dataset.pauseMs = m.pauseMs || 0;
           rememberOriginal(s, box, m.onset, m.last);
+          if (m.replies) {
+            s.options?.remove();
+            const options = document.createElement("details");
+            const title = document.createElement("summary");
+            title.textContent = "Quick replies · Send as text";
+            options.append(title);
+            for (const [code, text] of Object.entries(m.replies)) {
+              const button = document.createElement("button");
+              button.className = "replay";
+              button.textContent = text;
+              button.onclick = () => {
+                if (s !== active || s.options !== options || s.ws.readyState !== WebSocket.OPEN) return;
+                s.ws.send(code);
+                options.remove();
+                s.options = null;
+              };
+              options.append(button);
+            }
+            s.options = options;
+            if (options.childElementCount > 1) box.append(options);
+          }
           if (classroom) {
             const button = document.createElement("button");
             button.className = "replay";

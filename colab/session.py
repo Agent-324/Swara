@@ -15,8 +15,9 @@ LANGS = ("en", "ml", "hi", "ta")
 
 
 class Swara:
-    def __init__(self, *, review=False):
+    def __init__(self, *, review=False, weight_bank=None):
         self.mt = None
+        self.bank = None
         torch.set_num_threads(2)
         torch.backends.cuda.matmul.allow_tf32 = True
         print("Loading Gama and Shruti")
@@ -36,6 +37,8 @@ class Swara:
             net = self.voice.net
             net.forward_text_inference_gt_duration = TextCondition(net, False)
             net.solver.sample = VoiceSampler(net.solver, device)
+            if weight_bank:
+                self.bank = weight_bank(self)
         print("Loading Bodhan on loopback")
         live.SERVER = live.SERVER.with_suffix("").resolve()
         devices = subprocess.run(
@@ -106,10 +109,14 @@ class Swara:
         samples /= max(1.0, float(np.max(abs(samples))))
         turn = self.caption(samples, source, target)
         data = json.dumps(turn, ensure_ascii=False).encode() + b"\n" + samples.tobytes()
+        if self.bank:
+            self.bank.activate("voice")
         return turn, synthesize(self.voice, data)
 
     @torch.inference_mode()
     def caption(self, samples, source, target):
+        if self.bank:
+            self.bank.activate("asr")
         stream = gama_stream.Stream(self.asr, source, chunk=1)
         for start in range(0, len(samples), 1280):
             text = stream.live_frame(

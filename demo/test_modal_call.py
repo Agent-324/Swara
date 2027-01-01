@@ -8,10 +8,22 @@ import host
 import modal_call
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
+from quick_replies import suggest
 from spoken_time import spoken_hours
 
 
 class CloudTest(unittest.IsolatedAsyncioTestCase):
+    def test_replies(self):
+        for message in [
+            "Can you hear me?",
+            "കേൾക്കുന്നുണ്ടോ?",
+            "என் குரல் கேட்கிறதா?",
+            "मेरी आवाज़ आ रही है?",
+        ]:
+            self.assertEqual(suggest(message), ("yes", "no"))
+        for message in ["", "The library is closing.", "What is the time?", "1234"]:
+            self.assertFalse(suggest(message))
+
     def test_clock_pronunciation(self):
         self.assertEqual(spoken_hours("ഇന്ന് 4 മണിക്ക്"), "ഇന്ന് നാല് മണിക്ക്")
         self.assertEqual(spoken_hours("12மணி 6 बजे"), "பன்னிரண்டு மணி छह बजे")
@@ -78,14 +90,22 @@ class CloudTest(unittest.IsolatedAsyncioTestCase):
                     await source.send_bytes(bytes(2560))
                     self.assertEqual(await target.receive_bytes(timeout=2), bytes(2561))
                 self.assertTrue((await source.receive_json(timeout=2))["mine"])
-                self.assertEqual(
-                    (await target.receive_json(timeout=2))["translation"], "ഹലോ"
-                )
+                line = await target.receive_json(timeout=2)
+                self.assertEqual(line["translation"], "ഹലോ")
                 self.resume.set()
                 if source is a:
                     self.assertEqual(
                         (await target.receive_bytes(timeout=2))[5:], b"RIFFtest"
                     )
+                    (code,) = line["replies"]
+                    self.assertEqual(line["replies"][code], "ഹലോ!")
+                    await target.send_str("reply:4:other")
+                    await target.send_str(code)
+                    await target.send_str(code)
+                    received = await source.receive_json(timeout=2)
+                    self.assertEqual(received["type"], "quick")
+                    self.assertEqual(received["translation"], "Hello!")
+                    self.assertTrue((await target.receive_json(timeout=2))["mine"])
                 else:
                     self.assertIn(
                         "Voice unavailable",

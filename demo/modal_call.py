@@ -17,6 +17,7 @@ import numpy as np
 from aiohttp import WSMsgType
 from bridge import Participant
 from foreground import Gate, load_detector, page
+from quick_replies import phrase, suggest
 
 ROOT = host.ROOT
 sys.path.insert(0, str(ROOT / "colab"))
@@ -25,11 +26,34 @@ from private_pack import PACK, build
 
 
 class Caller(Participant):
+    offered = None
+
+    async def reply(self, code):
+        if not self.peer or not self.offered or code not in self.offered:
+            return
+        choice = self.offered[code]
+        self.offered = None
+        line = {
+            "type": "quick",
+            "text": phrase(choice, self.lang),
+            "translation": phrase(choice, self.peer.lang),
+            "target": self.peer.lang,
+        }
+        await self.peer.ws.send_json(line)
+        await self.ws.send_json(dict(line, mine=True))
+
     async def listen(self):
         gate = Gate(self.backend.detector, live_call=True)
         previous_end = None
         credit, stamp = 25, time.monotonic()
         async for msg in self.ws:
+            if (
+                msg.type == WSMsgType.TEXT
+                and msg.data.startswith("reply:")
+                and len(msg.data) < 48
+            ):
+                await self.reply(msg.data)
+                continue
             if msg.type != WSMsgType.BINARY or len(msg.data) != 2560:
                 break
             if not self.peer:
@@ -81,7 +105,17 @@ class Caller(Participant):
                                 "text": event["text"],
                                 "translation": event["translation"],
                             }
-                            await self.peer.ws.send_json(line)
+                            choices = suggest(event["text"]) or suggest(
+                                event["translation"]
+                            )
+                            self.peer.offered = {
+                                f"reply:{last}:{choice}": choice for choice in choices
+                            }
+                            replies = {
+                                key: phrase(c, self.peer.lang)
+                                for key, c in self.peer.offered.items()
+                            }
+                            await self.peer.ws.send_json(dict(line, replies=replies))
                             await self.ws.send_json(dict(line, mine=True))
                             caption = True
                             print("Caption %.2fs" % (time.monotonic() - start))
@@ -159,7 +193,7 @@ def public_image(modal):
     )
 
 
-def make_worker(modal, app):
+def make_worker(modal, app, *, shared=True):
     image = public_image(modal).add_local_file(
         PACK, "/content/Swara-voice.zip", copy=False
     )
@@ -167,6 +201,9 @@ def make_worker(modal, app):
         if name != "colab/setup_runtime.py":
             image = image.add_local_file(ROOT / name, "/swara/" + name)
     image = image.add_local_file(ROOT / "demo/spoken_time.py", "/swara/spoken_time.py")
+    image = image.add_local_file(
+        ROOT / "demo/shared_weights.py", "/swara/shared_weights.py"
+    )
 
     @app.cls(
         image=image,
@@ -203,9 +240,11 @@ def make_worker(modal, app):
                 [*map(str, libs), os.getenv("LD_LIBRARY_PATH", "")]
             )
             setup.voice_pack(json.loads(Path("colab/pack_manifest.json").read_text()))
+            from shared_weights import SharedWeights
+
             from colab.session import Swara
 
-            self.engine = Swara()
+            self.engine = Swara(weight_bank=SharedWeights if shared else None)
             if "CUDA0" not in subprocess.check_output(
                 [str(setup.MT / "llama13/llama-server"), "--list-devices"], text=True
             ):
@@ -213,7 +252,7 @@ def make_worker(modal, app):
             print("Ready on", torch.cuda.get_device_name())
 
         @modal.method()
-        def turn(self, pcm, source, target, expressive=True):
+        def turn(self, pcm, source, target, expressive=True, share=False):
             import numpy as np
             import torch
             from spoken_time import spoken_hours
@@ -228,10 +267,16 @@ def make_worker(modal, app):
                 or not 6400 <= len(pcm) <= 320000
             ):
                 raise ValueError("Invalid audio or language")
+            if share and self.engine.bank is None:
+                from shared_weights import SharedWeights
+
+                self.engine.bank = SharedWeights(self.engine)
             torch.cuda.reset_peak_memory_stats()
             samples = np.frombuffer(pcm, "<i2").astype("float32") / 32768
             turn = self.engine.caption(samples, source, target)
             yield turn
+            if self.engine.bank:
+                self.engine.bank.activate("voice")
             turn = dict(turn, translation=spoken_hours(turn["translation"]))
             packet = (
                 json.dumps(turn, ensure_ascii=False).encode()
@@ -309,11 +354,12 @@ def verify(events, target="ml"):
     )
 
 
-def main():
+def main(desktop=None):
     import modal
 
     host.dependencies(False)
-    checking = "--check-only" in sys.argv
+    compare = "--compare-memory" in sys.argv
+    checking = "--check-only" in sys.argv or compare
     expressive = "--standard-voice" not in sys.argv
     for port in () if checking else (8778, 8779):
         with socket.socket() as sock:
@@ -333,7 +379,7 @@ def main():
             with archive.open(name) as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                     raise ValueError("Voice pack failed verification")
-    if (
+    if desktop is None and (
         input(
             "Confirm $0 Modal spend limit, available free credits and private pack upload. Type START: "
         ).strip()
@@ -341,15 +387,25 @@ def main():
     ):
         return
     app = modal.App("swara-call")
+    if desktop:
+        desktop.starting(app)
+        if desktop.stop.is_set():
+            return
     with modal.enable_output():
-        Worker = make_worker(modal, app)
+        Worker = make_worker(
+            modal, app, shared=not compare and "--resident" not in sys.argv
+        )
         with app.run():
+            if desktop:
+                desktop.warming()
+                if desktop.stop.is_set():
+                    return
             worker = Worker()
 
-            def check(label, pcm, source, target, mode):
+            def check(label, pcm, source, target, mode, share=False):
                 start = time.monotonic()
                 events = []
-                for event in worker.turn.remote_gen(pcm, source, target, mode):
+                for event in worker.turn.remote_gen(pcm, source, target, mode, share):
                     events.append(event)
                     print(
                         label,
@@ -357,10 +413,29 @@ def main():
                         round(time.monotonic() - start, 2),
                         "s",
                     )
-                return verify(events, target)
+                return verify(events, target), events
 
             check("Cold", clip, "en", "ml", expressive)
-            reply = check("Warm", clip, "en", "ml", expressive)
+            if desktop and desktop.stop.is_set():
+                return
+            reply, _ = check("Warm", clip, "en", "ml", expressive)
+            if compare:
+                cases = [
+                    (clip, "en", "ml"),
+                    (clip, "en", "ta"),
+                    (clip, "en", "hi"),
+                    (reply, "ml", "en"),
+                ]
+                baseline = [
+                    check("Resident " + dst, pcm, src, dst, True)[1]
+                    for pcm, src, dst in cases
+                ]
+                for (pcm, src, dst), expected in zip(cases, baseline, strict=True):
+                    _, actual = check("Shared " + dst, pcm, src, dst, True, True)
+                    if actual != expected:
+                        raise RuntimeError(f"Caption or waveform changed for {dst}")
+                    print("Identical transcript, translation and WAV:", dst)
+                return
             if checking:
                 for pcm, source, target in [
                     (clip, "en", "ta"),
@@ -382,9 +457,16 @@ def main():
                 return worker.turn.remote_gen.aio(pcm, source, target, expressive)
 
             backend.stream = stream
+            backend.desktop = desktop
             args = Namespace(
-                local=False, backup=False, no_browser="--no-browser" in sys.argv
+                local=False,
+                backup=False,
+                no_browser=bool(desktop) or "--no-browser" in sys.argv,
             )
+            if desktop:
+                desktop.connecting()
+                if desktop.stop.is_set():
+                    return
             # Modal selects a selector loop on Windows. Cloudflared requires
             # a proactor loop for its subprocess pipes. Scope it to the room.
             factory = asyncio.ProactorEventLoop if sys.platform == "win32" else None

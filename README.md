@@ -5,8 +5,35 @@
 On the configured Windows laptop, close any previous Swara room. Check
 [Modal billing](https://modal.com/settings) for remaining compute credits
 and set the workspace **Spend limit** to **$0** before using this mode.
-The launcher asks you to confirm these settings. It cannot read your balance.
 The free allowance is finite. See [Modal budgets](https://modal.com/docs/guide/budgets).
+
+### Desktop shortcut
+
+Double-click **Swara** on the configured Windows desktop. If your login has
+expired, use **Sign in** to authorize a new 12-hour session. The shortcut
+starts an ephemeral Modal app, mounts the private pack and tests the full
+voice pipeline. Allow a few minutes before your demo. Scan a different QR
+code on each phone or use **Join on laptop** for one seat. Select different
+languages, wear headphones and grant microphone and voice consent.
+
+**Stop Swara** or the window's **×** ends both invitations and checks that
+the matching Modal app has stopped. Closing a caller tab only leaves the call.
+Keep the laptop awake. The room expires after 30 minutes. If shutdown can't
+be confirmed, check **swara-call** in [Modal Apps](https://modal.com/apps).
+
+To reinstall the shortcut after completing the terminal setup, run
+`pwsh -File ./install-swara.ps1` in the repository. It binds the launcher
+to the current private workspace. The launcher estimates remaining Starter
+usage as $30 minus this month's metered cost. It refuses to launch with less
+than $2 estimated headroom or any reported billed cost. Billing can lag.
+The launcher cannot verify the spend limit or actual credit balance.
+
+Optional **Quick replies** appear under matching captions. A small local
+nearest-neighbour classifier suggests fixed replies for greetings, audio
+checks, readiness, thanks and goodbyes. Tap one to send it as bilingual text.
+There is no automatic reply or additional GPU model.
+
+### Terminal alternative
 
 1. Run **[project-modal.cmd](project-modal.cmd)**. If prompted, authorize
    the 12-hour login in your signed-in browser. Check the selected workspace.
@@ -36,6 +63,13 @@ languages on synthetic speech without starting a call. This uses compute
 credits. The terminal reports PyTorch peak allocations and total device
 memory in use at the end of each turn. The latter includes other processes
 such as Bodhan and can miss transient peaks.
+
+The single-input Modal worker shares a GPU buffer between large Gama and
+DhVaani weights. This trades about 900 MiB of pinned host RAM and two
+transfers per turn for lower VRAM use. Keep model calls serial. Use
+`project-modal.cmd --resident` for independent GPU allocations, or
+`project-modal.cmd --compare-memory` to compare captions and exact WAV bytes
+on four synthetic turns in a single worker. Both use Modal credits.
 
 See the [speech synthesis notes](tts/README.md) for the local listening test.
 
