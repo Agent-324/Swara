@@ -3,6 +3,7 @@
 import io
 import struct
 import sys
+import unicodedata
 import wave
 from contextlib import redirect_stdout
 from functools import lru_cache
@@ -103,11 +104,31 @@ def deliver(reference, generated, *, target, expressive=False):
     return shape(reference, y, expressive and target != "ml")
 
 
-def prompt_timing(data, source_seconds, expressive, *, exclude_ml_cue=False):
+def malayalam_duration(seconds, spoken, baseline):
+    """Bound the discount for Malayalam dependent signs. Never speed up audio."""
+    normalized = unicodedata.normalize("NFC", spoken.strip())
+    if seconds < 3.5 or baseline <= seconds or not normalized:
+        return baseline
+    # Protect names, numbers, hesitation and switch points. Short exclamations
+    # have little timing slack. Only a part of each combining mark is discounted.
+    if any(c.isalnum() and not ("അ" <= c <= "ൿ") for c in normalized):
+        return baseline
+    if any(c.isdigit() or c in "…!?" for c in normalized) or "..." in normalized:
+        return baseline
+    marks = sum(unicodedata.category(c).startswith("M") for c in normalized)
+    if not marks:
+        return baseline
+    estimate = (len(normalized) - 0.18 * marks) / 13
+    return min(baseline, max(seconds, baseline * 0.94, estimate))
+
+
+def prompt_timing(
+    data, source_seconds, expressive, *, exclude_ml_cue=False, adaptive_ml=False
+):
     """Keep DhVaani's prompt intact when comparing duration estimates."""
     prompt = data["translation"]
     timing = prompt
-    if exclude_ml_cue and data["target"] == "ml":
+    if (exclude_ml_cue or adaptive_ml) and data["target"] == "ml":
         timing = prompt.removeprefix("... ")
     if expressive:
         from .performance import spoken_text
@@ -115,10 +136,25 @@ def prompt_timing(data, source_seconds, expressive, *, exclude_ml_cue=False):
         same = timing == prompt
         prompt = spoken_text(data["text"], prompt, data["target"])
         timing = prompt if same else spoken_text(data["text"], timing, data["target"])
+    if adaptive_ml and data["target"] == "ml":
+        from .performance import FILLER
+
+        baseline = target_seconds(source_seconds, prompt, "ml")
+        if FILLER.search(data["text"]) or FILLER.search(timing):
+            return prompt, baseline
+        return prompt, malayalam_duration(source_seconds, timing, baseline)
     return prompt, target_seconds(source_seconds, timing, data["target"])
 
 
-def synthesize(model, packet, *, expressive=False, cached=True, exclude_ml_cue=False):
+def synthesize(
+    model,
+    packet,
+    *,
+    expressive=False,
+    cached=True,
+    exclude_ml_cue=False,
+    adaptive_ml=False,
+):
     import torch
     import torchaudio
 
@@ -133,7 +169,11 @@ def synthesize(model, packet, *, expressive=False, cached=True, exclude_ml_cue=F
         else torchaudio.functional.resample(waveform, 16000, 24000)
     )
     text, seconds = prompt_timing(
-        data, len(x) / 16000, expressive, exclude_ml_cue=exclude_ml_cue
+        data,
+        len(x) / 16000,
+        expressive,
+        exclude_ml_cue=exclude_ml_cue,
+        adaptive_ml=adaptive_ml,
     )
     model.net.forward_text_inference_gt_duration.separate = data["target"] == "ml"
     bank = getattr(model, "decoder_weights", None)
