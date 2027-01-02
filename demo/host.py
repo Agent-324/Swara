@@ -27,7 +27,13 @@ PUBLIC = "http://127.0.0.1:8778"
 ADMIN = "http://127.0.0.1:8779"
 
 
+def require_call_workspace():
+    if (ROOT / ".swara-agent").exists():
+        raise SystemExit("Use the main Swara checkout for live calls and deployments.")
+
+
 def dependencies(local):
+    require_call_workspace()
     CACHE.mkdir(exist_ok=True)
     if not all((DEPS / pkg).is_dir() for pkg in ("aiohttp", "segno")):
         uv = shutil.which("uv")

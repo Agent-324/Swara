@@ -453,6 +453,8 @@ class Window:
 
 
 if __name__ == "__main__":
+    if (ROOT / ".swara-agent").exists():
+        raise SystemExit("Use the main Swara checkout for live calls.")
     root = tk.Tk()
     window = Window(root)
     root.mainloop()

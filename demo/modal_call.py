@@ -537,6 +537,7 @@ def verify_pack():
 
 
 def main(desktop=None):
+    host.require_call_workspace()
     import modal
 
     host.dependencies(False)

@@ -5,7 +5,6 @@ import secrets
 import sys
 
 import host
-import modal
 import modal_call
 from desktop_worker import budget
 
@@ -14,6 +13,9 @@ CACHE = host.CACHE
 
 
 def deploy():
+    host.require_call_workspace()
+    import modal
+
     if "--zero-spend-verified" not in sys.argv:
         raise SystemExit(
             "Check Starter plan, $0 spend limit and credits before deploying."

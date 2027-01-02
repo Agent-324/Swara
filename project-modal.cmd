@@ -1,6 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist ".swara-agent" (
+    echo Use the main Swara checkout for live calls.
+    exit /b 1
+)
 set "CUDA_VISIBLE_DEVICES=-1"
 set "PYTHONPATH=%CD%\.asr-panel\modal-client"
 set "PY=.venv\Scripts\python.exe"

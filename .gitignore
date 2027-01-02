@@ -1,4 +1,5 @@
 .venv/
+.swara-agent
 model/
 turbo/
 indic/

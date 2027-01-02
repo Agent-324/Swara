@@ -1,5 +1,7 @@
 # Swara · Voice call translator
 
+Developing with both tools? See the [Codex and Antigravity setup](docs/dual-agent.md) for workspaces, example prompts and review steps.
+
 See the [implementation roadmap](docs/implementation-roadmap.md) for the simultaneous interpretation pilot, voice evaluation and release criteria.
 
 ## Live call with a Modal GPU
