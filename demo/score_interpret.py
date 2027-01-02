@@ -6,20 +6,70 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from score import distance, extractor, normal
+from interpret import playback_breakdown
 
 folder = Path(__file__).resolve().parents[1] / ".asr-panel/interpret"
 
 
 def tokens(text):
+    from score import normal
+
     return [t for word in text.split() if (t := normal(word))]
 
 
 def error(reference, hyp, fn):
+    from score import distance
+
     return round(100 * distance(fn(reference), fn(hyp)) / len(fn(reference)), 2)
 
 
+def cue_estimate(lines, audio):
+    """Run the real packet builder twice with a CPU timing probe instead of the GPU."""
+    import io
+    import wave
+
+    from turn_audio import render_turn
+
+    from tts.live import prompt_timing, trim
+    from tts.service import unpack
+
+    def estimate(trial):
+        requests = []
+
+        def measure(_model, packet, **options):
+            data, ref = unpack(packet)
+            requests.append(prompt_timing(data, len(trim(ref)) / 16000, **options))
+            # The multi-part renderer validates WAV headers before joining.
+            out = io.BytesIO()
+            with wave.open(out, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(b"")
+            return out.getvalue()
+
+        for row in lines:
+            start = (row["onset"] - 1) * 1280
+            end = row["last"] * 1280
+            if (
+                row["target"] != "ml"
+                or not 0 <= start < len(audio)
+                or not start < end <= min(start + 480000, len(audio) + 12 * 1280)
+            ):
+                raise ValueError("Invalid Malayalam replay span")
+            # The fixture ends before the silence packets used to close the gate.
+            ref = np.pad(audio[start:end], (0, max(0, end - len(audio))))
+            turn = {k: row[k] for k in ("text", "translation", "target")}
+            render_turn(None, turn, ref, measure, True, exclude_ml_cue=trial)
+        return requests
+
+    control, trial = estimate(False), estimate(True)
+    if [p for p, _ in control] != [p for p, _ in trial]:
+        raise ValueError("Different prompts in the two arms")
+    return sum(s for _, s in control), sum(s for _, s in trial)
+
+
 def summary(path, features):
+    from score import normal
+
     data = json.loads(path.read_text(encoding="utf8"))
     lines = data["lines"]
     lang = path.name.split("-")[0]
@@ -27,9 +77,9 @@ def summary(path, features):
     ref, target = [" ".join(p[i] for p in data["refs"]) for i in [source, 1 - source]]
     transcript = " ".join(p["text"] for p in lines)
     translation = " ".join(p["translation"] for p in lines)
-    finish = 0.0
-    for line in lines:
-        finish = max(line["received"], finish) + line["duration"]
+    timing = playback_breakdown(lines, data["duration"])
+    print("Playback at 1x (s)", {k: round(v, 2) for k, v in timing.items()})
+    finish = timing["finish"]
     print(
         path.stem,
         len(lines),
@@ -57,9 +107,18 @@ def summary(path, features):
             2,
         ),
     )
+    raw = folder / f"{path.stem}.input.wav"
+    if "--cue-estimate" in sys.argv and lang == "en":
+        audio, rate = sf.read(raw, dtype="float32")
+        if audio.ndim != 1 or rate != 16000:
+            raise ValueError("Expected a 16 kHz mono source")
+        control, trial = cue_estimate(lines, audio)
+        print(
+            "Requested synthesis seconds, baseline / trial / difference",
+            np.round([control, trial, control - trial], 3),
+        )
     if not features:
         return
-    raw = folder / f"{path.stem}.input.wav"
     audio = [sf.read(folder / f"{path.stem}-{row['last']}.wav")[0] for row in lines]
     sf.write(folder / f"{path.stem}.output.wav", np.concatenate(audio), 24000)
 
@@ -89,6 +148,8 @@ def summary(path, features):
 
 
 if __name__ == "__main__":
+    from score import extractor
+
     features = extractor() if "--voice" in sys.argv else None
     pattern = "*-*-pilot.json" if "--pilot" in sys.argv else "*-*.json"
     for item in sorted(folder.glob(pattern)):

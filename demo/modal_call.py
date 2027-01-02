@@ -60,7 +60,7 @@ class Caller(Participant):
                 continue
             if self.simul and msg.type == WSMsgType.TEXT and msg.data == "skipVoice":
                 if self.peer.pending:
-                    self.peer.pending.playback_end = 0
+                    self.peer.pending.skip_playback()
                 continue
             if msg.type != WSMsgType.BINARY or len(msg.data) != 2560:
                 break
@@ -448,7 +448,9 @@ def make_worker(modal, app, *, shared=True, mobile=False):
             return n, translate(self.engine, text, source, target, previous)
 
         @modal.method()
-        def say(self, data, turn):
+        def say(self, data, turn, exclude_ml_cue=False):
+            # Optional duration experiment for paired replays only. Callers
+            # and warmup keep the original duration until listening passes.
             import numpy as np
             from turn_audio import render_turn
             from voice_codec import decompress, encode_voice
@@ -462,7 +464,14 @@ def make_worker(modal, app, *, shared=True, mobile=False):
             if self.engine.bank:
                 self.engine.bank.activate("voice")
             return encode_voice(
-                render_turn(self.engine.voice, turn, samples, synthesize, True)
+                render_turn(
+                    self.engine.voice,
+                    turn,
+                    samples,
+                    synthesize,
+                    True,
+                    exclude_ml_cue=exclude_ml_cue,
+                )
             )
 
         @modal.exit()

@@ -65,6 +65,57 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(label, "DRAM ഒപ്പം VRAM")
         self.assertEqual(pronounce("DRAM and VRAM", label), "ഡി റാം ഒപ്പം വി റാം")
 
+    def test_cue_estimate_uses_replay_spans(self):
+        from score_interpret import cue_estimate
+
+        audio = np.full(32000, 0.1, dtype="f")
+        row = {
+            "onset": 1,
+            "last": 25,
+            "target": "ml",
+            "text": "hello",
+            "translation": "ഇന്ന് ഞങ്ങൾ വീട്ടിൽ തിരിച്ചെത്തി",
+        }
+        control, trial = cue_estimate([row], audio)
+        self.assertAlmostEqual(control - trial, 4 / 13)
+        self.assertEqual(cue_estimate([dict(row, last=26)], audio), (control, trial))
+        for bad in ({"last": 52}, {"onset": 0}, {"target": "en"}):
+            with self.assertRaises(ValueError):
+                cue_estimate([dict(row, **bad)], audio)
+
+    def test_malayalam_cue_trial_preserves_prompt_and_reference(self):
+        from tts.live import prompt_timing, target_seconds
+
+        translation = "... ഇന്ന് ഞങ്ങൾ വീട്ടിൽ തിരിച്ചെത്തി"
+        source = {"text": "um, we are back", "target": "ml", "translation": translation}
+        reference = np.full(32000, 0.2, dtype="f")
+        calls = []
+
+        def synth(model, packet, expressive, **kwargs):
+            part, ref = unpack(packet)
+            np.testing.assert_array_equal(ref, reference)
+            calls.append(prompt_timing(part, 2, expressive, **kwargs))
+            return b"test"
+
+        render_turn(None, source, reference, synth, True)
+        render_turn(None, source, reference, synth, True, exclude_ml_cue=True)
+        (prompt, baseline), (treatment, trial) = calls
+        self.assertEqual(prompt, treatment)
+        self.assertIn("... ... ", prompt)
+        self.assertEqual(baseline, target_seconds(2, prompt, "ml"))
+        self.assertAlmostEqual(
+            trial, target_seconds(2, prompt.replace("... ", "", 1), "ml")
+        )
+        self.assertGreater(baseline, trial)
+        self.assertGreaterEqual(trial, 2)
+        self.assertEqual(source["translation"], translation)
+        for lang in ["en", "hi", "ta"]:
+            other = dict(source, target=lang)
+            self.assertEqual(
+                prompt_timing(other, 2, True),
+                prompt_timing(other, 2, True, exclude_ml_cue=True),
+            )
+
     def test_complete_audio(self):
         for seconds in [3, 8, 8.08, 11.4, 17, 25, 30]:
             sent = []

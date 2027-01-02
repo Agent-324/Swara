@@ -29,15 +29,30 @@ assert.equal(schedule("voice",19.5,0),19.5);
       connect(){}, start(){}, stop(){this.stopped=true;},
     }}}};
   const el = id => handlers[id] ??= {};
-  const controls = code.slice(code.indexOf("function skipVoice("), code.indexOf("function replayButton("));
-  runInNewContext(controls+'; play(active,{duration:2},"voice"); play(active,{duration:3},"voice");',{active,el});
+  let tick;
+  const timers = {
+    setInterval(fn) { assert.equal(tick, undefined); tick = fn; return 1; },
+    clearInterval() { tick = undefined; },
+  };
+  const controls = code.slice(code.indexOf("function updateVoiceQueue("), code.indexOf("function replayButton("));
+  runInNewContext(controls+'; play(active,{duration:2},"voice"); play(active,{duration:3},"voice");',{active,el,...timers});
   const nodes=[...active.playing];
   assert.equal(nodes.length,2);
   assert.equal(el("skipVoice").hidden,false);
+  active.ctx.currentTime = 2.2;
+  tick();
+  assert.match(el("skipVoice").textContent, /4 s left/);
   el("skipVoice").onclick();
+  assert.equal(tick, undefined);
   assert.ok(nodes.every(node=>node.stopped));
   assert.equal(active.playbackVersion,1);
   assert.deepEqual(sent,["skipVoice"]);
   assert.equal(active.voice,0);
+  assert.equal(el("skipVoice").hidden,true);
+  runInNewContext(controls+'; play(active,{duration:1},"voice");',{active,el,...timers});
+  nodes[0].onended(); // A delayed callback from a skipped section.
+  assert.equal(el("skipVoice").hidden,false);
+  [...active.playing][0].onended();
+  assert.equal(tick, undefined);
   assert.equal(el("skipVoice").hidden,true);
 }
