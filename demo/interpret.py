@@ -57,7 +57,16 @@ JOIN_ML = set(
 )
 
 
+# Older and newer recognizers may encode the same Malayalam chillu
+# consonant with a virama + joiner or a single code point. Compare
+# equivalent spellings only. Preserve the original caption for synthesis.
+CHILLU = tuple(zip("ണനരലളക", "ൺൻർൽൾൿ", strict=True))
+
+
 def words(text):
+    if "\u200d" in text:
+        for consonant, letter in CHILLU:
+            text = text.replace(consonant + "്\u200d", letter)
     return [
         s
         for word in unicodedata.normalize("NFC", text).casefold().split()
@@ -124,6 +133,18 @@ def stable_prefix(left, expanded, language, quiet):
         ("ങ്കിൽ", "എന്ന", "എന്ന്", "െന്ന്", "ാമെന്ന്", "പ്പോൾ", "യുടെ", "ായ", "ുള്ള")
     ):
         return False
+    # Keep reported speech and dependent clauses pending. A confirmed
+    # completed verb plus a recognized transition can end a short Malayalam phrase.
+    if right[0] in {"എന്ന്", "എന്നു", "എന്ന", "എങ്കിൽ", "എങ്കിലും"}:
+        return False
+    if (
+        quiet >= 100
+        and right[0] in JOIN_ML
+        and tail.endswith(
+            ("ആക്കി", "ിയാക്കി", "മാക്കി", "വച്ചു", "ചെയ്തു", "നൽകി", "എഴുതി", "പറഞ്ഞു")
+        )
+    ):
+        return True
     return (tail.endswith(FINISH_ML) and quiet >= 60) or (
         quiet >= 160 and right[0] in JOIN_ML
     )
@@ -176,6 +197,33 @@ def translate(engine, text, source, target, previous):
     return turn
 
 
+def playback_breakdown(lines, source_seconds):
+    """Account for the whole delay at 1x, independently of clip boundaries."""
+    if not lines or source_seconds <= 0:
+        raise ValueError("Expected a nonempty replay")
+    first = finish = lines[0]["received"]
+    stalled = longest = queued = speech = 0.0
+    for row in lines:
+        arrival = row["received"]
+        duration = row["duration"]
+        delay = arrival - finish
+        stalled += max(0.0, delay)
+        longest = max(longest, delay)
+        queued = max(queued, -delay)
+        speech += duration
+        finish = max(finish, arrival) + duration
+    return {
+        "first": first,
+        "voice": speech,
+        "extra": speech - source_seconds,
+        "idle": stalled,
+        "longest_idle": longest,
+        "peak_queue": queued,
+        "finish": finish,
+        "tail": finish - source_seconds,
+    }
+
+
 PACKET = FRAME * 2
 LIMIT = 375
 
@@ -207,6 +255,10 @@ class Span:
         # A presentation estimate only. Don't change the pitch or speaking rate.
         self.playback_end = max(self.playback_end, time.monotonic()) + seconds
 
+    def skip_playback(self):
+        self.playback_end = 0
+        self.changed.set()
+
     async def next_window(self):
         while True:
             self.changed.clear()
@@ -230,8 +282,19 @@ class Span:
                 # If Malayalam playback already covers the next words, use a
                 # longer source reference. Release short clauses before we
                 # run out of queued audio. Never wait on a genuine endpoint.
-                if self.playback_end - time.monotonic() > 1.8:
-                    fresh = [cut for cut in fresh if cut[0] >= 54]
+                hold = self.playback_end - time.monotonic() - 1.8
+                if fresh and hold > 0:
+                    longer = [cut for cut in fresh if cut[0] >= 54]
+                    if not longer:
+                        # Recheck the held clause when playback drains, even
+                        # when no new mic packet arrives. The event is also
+                        # signalled on skip, new speech and a real endpoint.
+                        try:
+                            await asyncio.wait_for(self.changed.wait(), hold)
+                        except TimeoutError:
+                            pass
+                        continue
+                    fresh = longer
                 if fresh:
                     self.checked = size
                     for x, ms in fresh[:2]:

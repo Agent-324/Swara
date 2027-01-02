@@ -104,7 +104,7 @@ def boundaries(samples, count):
     return [*cuts, len(samples)]
 
 
-def render_turn(model, turn, samples, synthesize, expressive):
+def render_turn(model, turn, samples, synthesize, expressive, *, exclude_ml_cue=False):
     text = turn["text"]
     translation = spoken_hours(turn["translation"])
     if turn["target"] == "ml":
@@ -127,7 +127,12 @@ def render_turn(model, turn, samples, synthesize, expressive):
         if turn["target"] == "ml" and i == 0:
             part["translation"] = "... " + target
         packet = json.dumps(part, ensure_ascii=False).encode() + b"\n" + ref.tobytes()
-        sound = synthesize(model, packet, expressive=expressive)
+        if exclude_ml_cue and turn["target"] == "ml" and i == 0:
+            sound = synthesize(
+                model, packet, expressive=expressive, exclude_ml_cue=True
+            )
+        else:
+            sound = synthesize(model, packet, expressive=expressive)
         if count == 1:
             return sound
         with wave.open(io.BytesIO(sound)) as w:

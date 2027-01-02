@@ -58,6 +58,31 @@ class Decisions(unittest.TestCase):
             interpret.choose(engine, np.zeros(40 * 1280), "en", [(30, 180)])[0], 0
         )
 
+    def test_stable_malayalam_boundary_after_legacy_chillu(self):
+        left = "ഞങ്ങൾ ജോലി പൂർത്തിയാക്കി"
+        expanded = "ഞങ്ങള്\u200d ജോലി പൂർത്തിയാക്കി പിന്നെ വീട്ടിൽ പോയി"
+        self.assertTrue(interpret.stable_prefix(left, expanded, "ml", 120))
+        self.assertFalse(interpret.stable_prefix(left, expanded, "ml", 70))
+        self.assertFalse(
+            interpret.stable_prefix(left, expanded.replace("ജോലി", "പഠനം"), "ml", 120)
+        )
+        self.assertFalse(interpret.stable_prefix(left, left + " എന്ന് പറഞ്ഞു", "ml", 240))
+        self.assertFalse(interpret.stable_prefix(left, left + " ഇല്ല", "ml", 200))
+
+    def test_queue_accounting_at_normal_speed(self):
+        for duration in (30, 60, 90):
+            rows = [{"received": i + 2, "duration": 1.5} for i in range(duration)]
+            timing = interpret.playback_breakdown(rows, duration)
+            self.assertEqual(timing["extra"], duration * 0.5)
+            self.assertEqual(timing["tail"], 2 + duration * 0.5)
+            self.assertEqual(timing["idle"], 0)
+            self.assertEqual(timing["peak_queue"], (duration - 1) * 0.5)
+        rows = [{"received": 5, "duration": 3}, {"received": 26, "duration": 21}]
+        timing = interpret.playback_breakdown(rows, 24)
+        self.assertEqual(timing["extra"], 0)
+        self.assertEqual(timing["longest_idle"], 18)
+        self.assertEqual(timing["tail"], 23)
+
     def test_gate_long(self):
         for seconds in [30, 60, 90]:
             gate = Gate(None, whole_turn=True)
@@ -195,6 +220,21 @@ class Delivery(unittest.IsolatedAsyncioTestCase):
                 sent.append(buf)
                 span.commit(len(buf) // 2560, self.line)
             self.assertEqual(b"".join(sent), b"".join(data))
+
+    async def test_held_clause_wakes_on_deadline_or_skip_without_more_input(self):
+        for interrupt in (False, True):
+            span = interpret.Span(1)
+            for i in range(42):
+                span.append(packet(0 if i in (30, 31) else 1000), False)
+            span.queued(12 if interrupt else 1.85)
+            pending = asyncio.create_task(span.next_window())
+            await asyncio.sleep(0)
+            self.assertFalse(pending.done())
+            if interrupt:
+                span.skip_playback()
+            _, cuts, final = await asyncio.wait_for(pending, 1)
+            self.assertFalse(final)
+            self.assertEqual(cuts, [(31, 160)])
 
     async def test_recheck_once(self):
         for i in range(42):

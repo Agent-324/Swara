@@ -275,6 +275,7 @@
       if (!s || s !== active) return;
       active = null;
       s.frames.clear();
+      clearInterval(s.queueTimer);
       s.playing.clear();
       s.timings.length = 0;
       if (s.encoder?.state === "recording") s.encoder.stop();
@@ -293,6 +294,24 @@
       if (classroom) window.speechSynthesis?.cancel();
       check();
     }
+    function updateVoiceQueue(s) {
+      const skip = el("skipVoice");
+      if (!s.playing.size || s !== active) {
+        clearInterval(s.queueTimer);
+        s.queueTimer = null;
+        if (s === active) skip.hidden = true;
+        return;
+      }
+      // Include the remaining part of the current clip. This is time on the
+      // listener's audio clock, independent of server latency or speech rate.
+      const seconds = Math.ceil(Math.max(0, s.voice - s.ctx.currentTime));
+      skip.hidden = false;
+      skip.textContent = seconds > 0
+        ? "Skip queued voice · " + seconds + " s left"
+        : "Skip queued voice";
+      if (s.queueTimer == null)
+        s.queueTimer = setInterval(() => updateVoiceQueue(s), 500);
+    }
     function skipVoice(s) {
       if (!s || s !== active) return;
       s.playbackVersion++;
@@ -300,7 +319,7 @@
       for (const node of s.playing) node.stop();
       s.playing.clear();
       s.voice = 0;
-      el("skipVoice").hidden = true;
+      updateVoiceQueue(s);
     }
     el("skipVoice").onclick = () => skipVoice(active);
     function play(s, buffer, kind, pauseMs = 0) {
@@ -330,15 +349,15 @@
       }
       if (!original && s.interpret) {
         s.playing.add(node);
-        el("skipVoice").hidden = false;
         node.onended = () => {
           s.playing.delete(node);
-          if (s === active && !s.playing.size) el("skipVoice").hidden = true;
+          updateVoiceQueue(s);
         };
       }
       node.start(s[kind]);
       const scheduled = s[kind];
       s[kind] += buffer.duration;
+      if (!original && s.interpret) updateVoiceQueue(s);
       return scheduled;
     }
     function replayButton(s, box, label, buffer) {
@@ -418,6 +437,8 @@
                     turn: Number(box?.dataset.group),
                     section: Number(box?.dataset.section),
                     last, arrived, decoded,
+                    queuedMs: Math.max(0, (scheduled - s.ctx.currentTime) * 1000),
+                    durationMs: buffer.duration * 1000,
                     scheduled: decoded + 1000 * (scheduled - s.ctx.currentTime),
                   });
                   if (s.timings.length > 100) s.timings.shift();

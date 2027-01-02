@@ -103,7 +103,22 @@ def deliver(reference, generated, *, target, expressive=False):
     return shape(reference, y, expressive and target != "ml")
 
 
-def synthesize(model, packet, *, expressive=False, cached=True):
+def prompt_timing(data, source_seconds, expressive, *, exclude_ml_cue=False):
+    """Keep DhVaani's prompt intact when comparing duration estimates."""
+    prompt = data["translation"]
+    timing = prompt
+    if exclude_ml_cue and data["target"] == "ml":
+        timing = prompt.removeprefix("... ")
+    if expressive:
+        from .performance import spoken_text
+
+        same = timing == prompt
+        prompt = spoken_text(data["text"], prompt, data["target"])
+        timing = prompt if same else spoken_text(data["text"], timing, data["target"])
+    return prompt, target_seconds(source_seconds, timing, data["target"])
+
+
+def synthesize(model, packet, *, expressive=False, cached=True, exclude_ml_cue=False):
     import torch
     import torchaudio
 
@@ -117,12 +132,9 @@ def synthesize(model, packet, *, expressive=False, cached=True):
         if cached
         else torchaudio.functional.resample(waveform, 16000, 24000)
     )
-    text = data["translation"]
-    if expressive:
-        from .performance import spoken_text
-
-        text = spoken_text(data["text"], text, data["target"])
-    seconds = target_seconds(len(x) / 16000, text, data["target"])
+    text, seconds = prompt_timing(
+        data, len(x) / 16000, expressive, exclude_ml_cue=exclude_ml_cue
+    )
     model.net.forward_text_inference_gt_duration.separate = data["target"] == "ml"
     bank = getattr(model, "decoder_weights", None)
     if bank is not None:
