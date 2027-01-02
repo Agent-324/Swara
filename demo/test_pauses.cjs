@@ -19,3 +19,25 @@ assert.equal(schedule("voice",2.1,1000),2.1+0.32);
 assert.equal(schedule("original",2.1,320),2.1);
 // A long translation must not drop the next utterance at the old 12 s cap.
 assert.equal(schedule("voice",19.5,0),19.5);
+
+// Once the listener interrupts, previously received decodes cannot autoplay.
+{
+  const handlers = {};
+  const sent=[];
+  const active = {ws:{readyState:1,send:code=>sent.push(code)},interpret:true, playing:new Set(), playbackVersion:0,
+    ctx:{currentTime:1,createBufferSource(){return {
+      connect(){}, start(){}, stop(){this.stopped=true;},
+    }}}};
+  const el = id => handlers[id] ??= {};
+  const controls = code.slice(code.indexOf("function skipVoice("), code.indexOf("function replayButton("));
+  runInNewContext(controls+'; play(active,{duration:2},"voice"); play(active,{duration:3},"voice");',{active,el});
+  const nodes=[...active.playing];
+  assert.equal(nodes.length,2);
+  assert.equal(el("skipVoice").hidden,false);
+  el("skipVoice").onclick();
+  assert.ok(nodes.every(node=>node.stopped));
+  assert.equal(active.playbackVersion,1);
+  assert.deepEqual(sent,["skipVoice"]);
+  assert.equal(active.voice,0);
+  assert.equal(el("skipVoice").hidden,true);
+}

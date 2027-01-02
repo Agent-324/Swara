@@ -22,6 +22,7 @@ class Gate:
         self.detector = detector
         self.live_call = live_call
         self.whole_turn = whole_turn
+        self.continuous = False
         self.h = np.zeros((1, 1, 128), dtype=np.float32)
         self.c = self.h.copy()
         self.pending = np.zeros(64, dtype=np.float32)
@@ -72,7 +73,7 @@ class Gate:
             # The Modal worker can translate one 30 s turn. Quiet vowels and
             # short breaths aren't endpoints. Preserve the short-answer path.
             gap = 6 if self.last - self.onset >= 35 else 4
-            final = flush or sequence - self.last >= gap or self.count >= 375
+            final = flush or sequence - self.last >= gap or (self.count >= 375 and not self.continuous)
         elif self.live_call:
             # 80 ms frames. Seek a short pause after 3.2 s, then a low-energy
             # boundary after 5 s. A hard cap keeps the reference below 10 s.

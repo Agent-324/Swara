@@ -187,14 +187,20 @@ def main():
         )
 
     async def warm():
-        events = [
-            e async for e in worker.turn.remote_gen.aio(modal_call.sample(), "en", "ml")
-        ]
-        modal_call.verify(events)
+        # Exercise the same private calls used for the first interpreted
+        # section before indicating readiness. Both modes share these models.
+        sample = modal_call.sample()
+        packet = modal_call.interpret.PACKET
+        data = voice_codec.compress(sample + bytes(-len(sample) % packet), 16000)
+        _, line = await worker.review.remote.aio(data, "en", "ml", [], True, None)
+        audio = await worker.say.remote.aio(data, line)
+        modal_call.verify([line, voice_codec.decode_voice(audio)])
 
     service = Service(
         os.environ["SWARA_HASH"], modal_call.Backend(stream), balance, warm
     )
+    service.backend.worker = worker
+    service.backend.touch = lambda: setattr(service, "last", service.clock())
     web.run_app(service.application(), host="0.0.0.0", port=8080, access_log=None)
 
 

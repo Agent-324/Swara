@@ -132,6 +132,7 @@ class Room:
         if self.cloud:
             person = self.cloud.caller(ws, data["lang"])
             person.flac = data.get("flac") is True
+            person.pilot = data.get("interpret") is True
         elif self.classroom:
             person = self.classroom.caller(ws, data["lang"], data.get("review") is True)
             person.tap = tap
@@ -163,10 +164,17 @@ class Room:
         if a.peer or b.peer:
             return
         a.peer, b.peer = b, a
+        pilot = bool(
+            getattr(self.cloud, "worker", None)
+            and getattr(self.people[0], "pilot", False)
+            and {a.lang, b.lang} == {"en", "ml"}
+        )
+        a.simul = b.simul = pilot
         for user in (a, b):
             await user.ws.send_json(
                 {
                     "type": "connected",
+                    "interpret": pilot,
                     "lang": user.peer.lang,
                     "voice": a.voice and b.voice,
                     "review": bool(self.classroom and a.review and b.review),

@@ -50,6 +50,7 @@ def deploy():
     )
     for name in (
         "demo/mobile.py",
+        "demo/interpret.py",
         "demo/host.py",
         "demo/bridge.py",
         "demo/foreground.py",

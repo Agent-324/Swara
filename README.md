@@ -30,6 +30,13 @@ Keystore. Neither caller needs a Modal login.
    a speech request or 30 minutes total. A disconnected room can expire
    sooner if the gateway scales down.
 
+For the [English ↔ Malayalam pilot](docs/phase1.md), the owner checks
+**Simultaneous interpretation** before joining. Check for **Interpreting
+as you speak** on both screens. The setting applies to this call only.
+A draft can change. Each spoken section has its own replay controls.
+**Skip queued voice** stops current and queued translations, keeping the
+captions and replays available. Leave the box clear for whole-turn mode.
+
 The deployed **swara-phone** app hosts speech detection, pairing and
 WebSockets on one CPU container. A private single GPU worker handles ASR,
 translation and voice. Stop invalidates both invites immediately. Modal

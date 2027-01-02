@@ -13,6 +13,7 @@ from argparse import Namespace
 from pathlib import Path
 
 import host
+import interpret
 import numpy as np
 import voice_codec
 from aiohttp import WSMsgType
@@ -28,6 +29,8 @@ from private_pack import PACK, build
 
 class Caller(Participant):
     offered = None
+    simul = False
+    pending = None
 
     async def reply(self, code):
         if not self.peer or not self.offered or code not in self.offered:
@@ -55,6 +58,10 @@ class Caller(Participant):
             ):
                 await self.reply(msg.data)
                 continue
+            if self.simul and msg.type == WSMsgType.TEXT and msg.data == "skipVoice":
+                if self.peer.pending:
+                    self.peer.pending.playback_end = 0
+                continue
             if msg.type != WSMsgType.BINARY or len(msg.data) != 2560:
                 break
             if not self.peer:
@@ -68,7 +75,40 @@ class Caller(Participant):
             self.frames.append((self.number, msg.data))
             await self.peer.ws.send_bytes(b"\0" + msg.data)
             pcm = np.frombuffer(msg.data, "<i2").astype("float32") / 32768
+            gate.continuous = self.simul
             for last, _, final in gate.feed(self.number, pcm):
+                if self.simul:
+                    if last == gate.onset:
+                        gap = (
+                            0
+                            if previous_end is None
+                            else max(0, last - previous_end - 1)
+                        )
+                        if self.turns.full():
+                            await self.ws.send_json(
+                                {
+                                    "type": "notice",
+                                    "text": "Translation busy. Pause and repeat.",
+                                }
+                            )
+                            self.pending = None
+                        else:
+                            self.pending = interpret.Span(last, gap)
+                            self.turns.put_nowait(self.pending)
+                    if self.pending is not None:
+                        if (
+                            len(self.pending.pcm)
+                            >= 2 * interpret.LIMIT * interpret.PACKET
+                        ):
+                            await self.ws.close(
+                                code=4010, message=b"Translation overloaded. Rejoin."
+                            )
+                            return
+                        self.pending.append(self.phrase(last, last), final)
+                    if final:
+                        previous_end = gate.strong
+                        self.pending = None
+                    continue
                 if not final:
                     continue
                 if self.lang == self.peer.lang or self.turns.full():
@@ -86,58 +126,120 @@ class Caller(Participant):
                     (first, last, self.phrase(first, last), max(0, gap))
                 )
 
-    async def deliver(self, lock):
-        while True:
-            first, last, pcm, gap = await self.turns.get()
-            start = time.monotonic()
-            caption = False
+    async def caption(self, first, last, gap, event, **meta):
+        line = {
+            "type": "line",
+            "onset": first,
+            "last": last,
+            "pauseMs": min(320, gap * 80),
+            "target": self.peer.lang,
+            "text": event["text"],
+            "translation": event["translation"],
+        }
+        line.update(meta)
+        choices = suggest(event["text"]) or suggest(event["translation"])
+        self.peer.offered = {f"reply:{last}:{choice}": choice for choice in choices}
+        replies = {
+            key: phrase(c, self.peer.lang) for key, c in self.peer.offered.items()
+        }
+        await self.peer.ws.send_json(dict(line, replies=replies))
+        await self.ws.send_json(dict(line, mine=True))
+
+    async def voice_packet(self, last, event):
+        if event.startswith(b"fLaC") and not getattr(self.peer, "flac", False):
+            event = voice_codec.decode_voice(event)
+        await self.peer.ws.send_bytes(struct.pack("<BI", 1, last) + event)
+
+    async def notice(self, text):
+        for caller in (self, self.peer):
+            await caller.ws.send_json({"type": "notice", "text": text})
+
+    async def whole(self, lock, first, last, pcm, gap, **meta):
+        turn = None
+        try:
+            async with lock, asyncio.timeout(50):
+                async for event in self.backend.stream(pcm, self.lang, self.peer.lang):
+                    if isinstance(event, dict):
+                        turn = event
+                        await self.caption(first, last, gap, event, **meta)
+                    elif turn and event.startswith((b"RIFF", b"fLaC")):
+                        await self.voice_packet(last, event)
+        except Exception as exc:  # noqa: BLE001 - remote model failures are per turn
+            print("Turn failed:", type(exc).__name__)
+            await self.notice(
+                "Voice unavailable. See captions."
+                if turn
+                else "Translation failed. Try original audio."
+            )
+        return turn
+
+    async def interpret_span(self, lock, span):
+        worker = self.backend.worker
+        while (window := await span.next_window()) is not None:
+            buf, cuts, final = window
+            gap = span.gap if not span.sent else 0
+            meta = {"turn": span.onset, "section": span.sequence + 1}
             try:
                 async with lock, asyncio.timeout(50):
-                    async for event in self.backend.stream(
-                        pcm, self.lang, self.peer.lang
+                    self.backend.touch()
+                    n, turn = await worker.review.remote.aio(
+                        voice_codec.compress(buf, 16000),
+                        self.lang,
+                        self.peer.lang,
+                        cuts,
+                        final,
+                        span.previous,
+                    )
+                    if n and (
+                        n > len(buf) // interpret.PACKET
+                        or (not final and n not in dict(cuts))
                     ):
-                        if isinstance(event, dict):
-                            line = {
-                                "type": "line",
-                                "onset": first,
-                                "last": last,
-                                "pauseMs": min(320, gap * 80),
-                                "target": self.peer.lang,
-                                "text": event["text"],
-                                "translation": event["translation"],
-                            }
-                            choices = suggest(event["text"]) or suggest(
-                                event["translation"]
-                            )
-                            self.peer.offered = {
-                                f"reply:{last}:{choice}": choice for choice in choices
-                            }
-                            replies = {
-                                key: phrase(c, self.peer.lang)
-                                for key, c in self.peer.offered.items()
-                            }
-                            await self.peer.ws.send_json(dict(line, replies=replies))
-                            await self.ws.send_json(dict(line, mine=True))
-                            caption = True
-                            print("Caption %.2fs" % (time.monotonic() - start))
-                        elif caption and event.startswith((b"RIFF", b"fLaC")):
-                            if event.startswith(b"fLaC") and not getattr(
-                                self.peer, "flac", False
-                            ):
-                                event = voice_codec.decode_voice(event)
-                            await self.peer.ws.send_bytes(
-                                struct.pack("<BI", 1, last) + event
-                            )
-                            print("Voice %.2fs" % (time.monotonic() - start))
-            except Exception as exc:  # noqa: BLE001 - isolate remote errors per utterance
-                print("Turn failed:", type(exc).__name__)
-                text = (
-                    "Voice unavailable. See captions."
-                    if caption
-                    else "Translation failed. Try original audio."
+                        raise ValueError("Unverified interval")
+                    if final and n != len(buf) // interpret.PACKET:
+                        raise ValueError("Incomplete final")
+            except Exception as exc:  # noqa: BLE001 - fall back on remote failure
+                print("Review failed:", type(exc).__name__)
+                if final:
+                    first = span.onset + span.sent
+                    count = len(buf) // interpret.PACKET
+                    turn = await self.whole(
+                        lock, first, first + count - 1, buf, gap, **meta
+                    )
+                    span.commit(count, turn)
+                continue
+            if not n:
+                await self.peer.ws.send_json(
+                    {"type": "draft", "text": "Draft · " + turn["draft"]}
                 )
-                for p in (self, self.peer):
-                    await p.ws.send_json({"type": "notice", "text": text})
+                continue
+            first, last = span.commit(n, turn)
+            await self.caption(first, last, gap, turn, **meta)
+            try:
+                async with lock, asyncio.timeout(50):
+                    sound = await worker.say.remote.aio(
+                        voice_codec.compress(buf[: n * interpret.PACKET], 16000), turn
+                    )
+                await self.voice_packet(last, sound)
+                if (
+                    self.peer.lang == "ml"
+                    and voice_codec.soundfile is not None
+                    and len(sound) > 44
+                ):
+                    with voice_codec.soundfile.SoundFile(io.BytesIO(sound)) as clip:
+                        span.queued(len(clip) / clip.samplerate)
+            except Exception as exc:  # noqa: BLE001 - preserve committed captions
+                print("Voice failed:", type(exc).__name__)
+                await self.notice(
+                    "Voice unavailable. See captions or replay the original."
+                )
+
+    async def deliver(self, lock):
+        while True:
+            item = await self.turns.get()
+            if isinstance(item, interpret.Span):
+                await self.interpret_span(lock, item)
+            else:
+                await self.whole(lock, *item)
 
     async def run(self, session, lock, pair):
         await self.ws.send_json({"type": "ready"})
@@ -157,6 +259,12 @@ class Caller(Participant):
 
 
 class Backend:
+    worker = None
+
+    @staticmethod
+    def touch():
+        """The phone service overrides this to extend the idle deadline."""
+
     def __init__(self, stream):
         self.stream = stream
         self.detector = load_detector()
@@ -172,6 +280,7 @@ class Backend:
     def page():
         html = (
             page()
+            .replace('id="pilot" hidden', 'id="pilot"')
             .replace("Google Colab", "Modal")
             .replace("notebook: true", 'cloud: "Modal"')
         )
@@ -208,6 +317,7 @@ def make_worker(modal, app, *, shared=True, mobile=False):
     image = image.add_local_file(ROOT / "demo/spoken_time.py", "/swara/spoken_time.py")
     image = image.add_local_file(ROOT / "demo/turn_audio.py", "/swara/turn_audio.py")
     image = image.add_local_file(ROOT / "demo/voice_codec.py", "/swara/voice_codec.py")
+    image = image.add_local_file(ROOT / "demo/interpret.py", "/swara/interpret.py")
     image = image.add_local_file(
         ROOT / "demo/shared_weights.py", "/swara/shared_weights.py"
     )
@@ -314,6 +424,46 @@ def make_worker(modal, app, *, shared=True, mobile=False):
                 ),
             )
             yield encode_voice(audio) if compressed else audio
+
+        @modal.method()
+        def review(self, data, source, target, cuts, final, previous):
+            import numpy as np
+            from interpret import FRAME, PAIR, choose, translate
+            from voice_codec import decompress
+
+            if {source, target} != PAIR:
+                raise ValueError("Unsupported interpreting direction")
+            samples = (
+                np.frombuffer(decompress(data, 16000, 30), "<i2").astype("float32")
+                / 32768
+            )
+            if len(samples) % FRAME or len(samples) < 3 * FRAME:
+                raise ValueError("Expected complete frames")
+            if final:
+                n, text = len(samples) // FRAME, self.engine.transcribe(samples, source)
+            else:
+                n, text = choose(self.engine, samples, source, cuts)
+            if not n:
+                return 0, {"draft": text}
+            return n, translate(self.engine, text, source, target, previous)
+
+        @modal.method()
+        def say(self, data, turn):
+            import numpy as np
+            from turn_audio import render_turn
+            from voice_codec import decompress, encode_voice
+
+            from tts.live import synthesize
+
+            samples = (
+                np.frombuffer(decompress(data, 16000, 30), "<i2").astype("float32")
+                / 32768
+            )
+            if self.engine.bank:
+                self.engine.bank.activate("voice")
+            return encode_voice(
+                render_turn(self.engine.voice, turn, samples, synthesize, True)
+            )
 
         @modal.exit()
         def close(self):
@@ -483,6 +633,7 @@ def main(desktop=None):
                 )
 
             backend.stream = stream
+            backend.worker = worker
             backend.desktop = desktop
             args = Namespace(
                 local=False,

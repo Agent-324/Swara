@@ -147,6 +147,10 @@
           ><input type="checkbox" id="consent" /> I agree to share my microphone
           with the other caller and the host laptop for this test.</label
         >
+        <label id="pilot" hidden>
+          <input id="interpret" type="checkbox" /> Simultaneous interpretation
+          (English ↔ Malayalam pilot). The host selects this for both callers.
+        </label>
         <label id="clone"
           ><input type="checkbox" id="voice" /> Allow my voice to be imitated
           for translated speech during this call.</label
@@ -168,6 +172,7 @@
     <div id="during" hidden>
       <h1 id="pair">Waiting for your partner…</h1>
       <nav>
+        <button id="skipVoice" hidden>Skip queued voice</button>
         <button id="record" hidden>Start phrase</button>
         <button id="mute" aria-pressed="false">Mute mic</button
         ><button id="end">End call</button>
@@ -270,6 +275,8 @@
       if (!s || s !== active) return;
       active = null;
       s.frames.clear();
+      s.playing.clear();
+      s.timings.length = 0;
       if (s.encoder?.state === "recording") s.encoder.stop();
       s.media?.getTracks().forEach((t) => t.stop());
       s.mic?.disconnect();
@@ -286,6 +293,16 @@
       if (classroom) window.speechSynthesis?.cancel();
       check();
     }
+    function skipVoice(s) {
+      if (!s || s !== active) return;
+      s.playbackVersion++;
+      if (s.ws?.readyState === 1) s.ws.send("skipVoice");
+      for (const node of s.playing) node.stop();
+      s.playing.clear();
+      s.voice = 0;
+      el("skipVoice").hidden = true;
+    }
+    el("skipVoice").onclick = () => skipVoice(active);
     function play(s, buffer, kind, pauseMs = 0) {
       if (s !== active) return;
       const ctx = s.ctx,
@@ -311,8 +328,18 @@
       if (!original && previousEnd && previousEnd - ctx.currentTime < 0.6 && pauseMs > 0) {
         s[kind] = Math.max(s[kind], previousEnd + Math.min(320, pauseMs) / 1000);
       }
+      if (!original && s.interpret) {
+        s.playing.add(node);
+        el("skipVoice").hidden = false;
+        node.onended = () => {
+          s.playing.delete(node);
+          if (s === active && !s.playing.size) el("skipVoice").hidden = true;
+        };
+      }
       node.start(s[kind]);
+      const scheduled = s[kind];
       s[kind] += buffer.duration;
+      return scheduled;
     }
     function replayButton(s, box, label, buffer) {
       if (!box?.isConnected || s !== active) return;
@@ -376,10 +403,26 @@
           const box = el("history").querySelector(
             `article[data-turn="${last}"]`,
           );
+          const version = s.playbackVersion;
+          const arrived = performance.now();
           s.decoding = s.decoding
             .then(() => s.ctx.decodeAudioData(data.slice(5)))
             .then((buffer) => {
-              play(s, buffer, "voice", Number(box?.dataset.pauseMs));
+              if (s !== active) return;
+              if (version === s.playbackVersion) {
+                const scheduled = play(s, buffer, "voice", Number(box?.dataset.pauseMs));
+                if (s.interpret && scheduled != null) {
+                  const decoded = performance.now();
+                  // Relative timings only. No audio, tokens or caption text.
+                  s.timings.push({
+                    turn: Number(box?.dataset.group),
+                    section: Number(box?.dataset.section),
+                    last, arrived, decoded,
+                    scheduled: decoded + 1000 * (scheduled - s.ctx.currentTime),
+                  });
+                  if (s.timings.length > 100) s.timings.shift();
+                }
+              }
               replayButton(s, box, "Translation", buffer);
             })
             .catch(() => {
@@ -394,6 +437,8 @@
       if (m.type === "ready") el("state").textContent = "Waiting";
       if (m.type === "connected") {
         s.paired = true;
+        s.interpret = !!m.interpret;
+        el("skipVoice").hidden = true;
         s.tap = m.tap;
         el("record").hidden = !s.tap;
         el("record").disabled = false;
@@ -405,6 +450,8 @@
         el("mode").textContent = m.voice
           ? "Translated speech and captions on."
           : "Original speech and translated captions on.";
+        if (m.interpret)
+          el("mode").textContent = "Interpreting as you speak · Drafts may change.";
         if (classroom)
           el("mode").textContent =
             "CPU captions · " +
@@ -433,7 +480,22 @@
         tgt.lang = m.target || s.lang;
         box.append(who, src, tgt);
         const history = el("history");
-        history.prepend(box);
+        if (m.section) {
+          // Keep a long turn in reading order. Each phrase still has
+          // separate original and translation replay controls.
+          const key = (m.mine ? "self-" : "peer-") + m.turn;
+          let group = history.querySelector('[data-group-id="' + key + '"]');
+          if (!group) {
+            group = document.createElement("div");
+            group.dataset.groupId = key;
+            history.prepend(group);
+          }
+          box.dataset.group = m.turn;
+          box.dataset.section = m.section;
+          who.textContent += " · Part " + m.section;
+          group.append(box);
+          if (group.childElementCount > 36) group.firstElementChild.remove();
+        } else history.prepend(box);
         if (!m.mine && m.type !== "quick") {
           box.dataset.turn = m.last;
           box.dataset.pauseMs = m.pauseMs || 0;
@@ -477,6 +539,9 @@
         lang: el("lang").value,
         voiceOK: el("voice").checked,
         decoding: Promise.resolve(),
+        playing: new Set(),
+        playbackVersion: 0,
+        timings: [],
         muted: false,
         frames: new Map(),
         frame: 0,
@@ -528,6 +593,7 @@
               review: classroom && el("review").checked,
               lang: s.lang,
               flac: !!document.createElement("audio").canPlayType("audio/flac"),
+              interpret: el("interpret").checked,
               voice: s.voiceOK,
             }),
           );

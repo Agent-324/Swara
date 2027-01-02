@@ -4,6 +4,8 @@
 
 **First decision** — Translate in meaningful phrases while the speaker continues. Keep a short, revisable ending until the meaning is clear. Never force the voice to finish a sentence just because a timer expired.
 
+[Phase 1 pilot results and test procedure](phase1.md) track the English ↔ Malayalam build. Whole-turn mode remains the default while listening quality and playback lag are under review.
+
 ## Starting point
 
 The reference build is `ab5224e`. Keep its whole-turn mode available throughout development.
@@ -36,7 +38,7 @@ The weeks are planning estimates for one team. Advance when the acceptance check
 - [x] Verify the current endpoint behavior on the synthetic long sample.
 - [ ] Add call, speaker, turn and sequence IDs to timing events. Track source speech onset, last input frame, first draft, committed phrase, translation, first audio sent, decoded audio and scheduled playback. Keep raw speech and transcript text out of routine telemetry.
 - [ ] Use one clock for replay measurements. On two phones, estimate clock offset and uncertainty or record both ends on a single test device. Validate first audible output with an acoustic recording made with both callers’ permission.
-- [ ] Compare the current whole-turn build and a streaming prototype behind a room-level switch. Keep the existing Android start, share, join and stop flow.
+- [x] Compare the current whole-turn build and a streaming prototype behind a room-level switch. Keep the existing Android start, share, join and stop flow.
 - [ ] Test a private streaming connection from the CPU gateway to the GPU. The deployment warned about `remote_gen()`. Follow [Modal’s migration guide](https://modal.com/docs/guide/migrate-generators), keep service credentials on the backend and verify cancellation, cold starts and idle shutdown before switching.
 
 ### Week 2 — Decide when a phrase is safe to speak
