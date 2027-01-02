@@ -18,6 +18,9 @@ def shortlist(records):
         b = pairs.get((a["id"], "tuned"))
         if not b or b.get("invalid") or a.get("invalid"):
             continue
+        if b.get("different_text"):
+            # Alternate wording requires bilingual review before promotion.
+            continue
         if b["seconds"] >= a["seconds"] or b["edits"] > a["edits"]:
             continue
         if all(b[k] >= a[k] for k in ("identity", "energy", "pitch")):
@@ -51,7 +54,9 @@ def run(folder):
                 "source": sf.info(ref).duration,
             }
             if row["target"] == "ml":
-                goal = normal(row["translation"])
+                script = row.get("translations", {}).get(arm, row["translation"])
+                rec["different_text"] = script != row["translation"]
+                goal = normal(script)
                 text = recognize(resample_poly(dest, 16000, sr), "ml")
                 if text is None:
                     raise RuntimeError("Local Malayalam Shruti required")
