@@ -48,9 +48,28 @@ Verify the workspace's zero out-of-pocket limit, free Starter credits and idle r
 ```powershell
 $env:PYTHONPATH = "demo;.asr-panel/modal-client;.asr-panel/demo-deps;.asr-panel/mt/deps;.asr-panel/deps;.asr-panel/tts/deps;."
 .venv/Scripts/python.exe -X utf8 demo/maya_trial.py --zero-spend-verified
+$env:PYTHONPATH = "tts;demo;.;.asr-panel/tts/deps"
+.venv/Scripts/python.exe -X utf8 demo/voice_english.py .asr-panel/voice-trial/cloud --device cuda
 $env:PYTHONPATH = ".asr-panel/tts/deps;tts;demo;."
 .gama-env/Scripts/python.exe -X utf8 demo/voice_results.py .asr-panel/voice-trial/cloud
 .gama-env/Scripts/python.exe -X utf8 tts/blind_voice.py .asr-panel/voice-trial/cloud
 ```
 
 The cloud directory is separate from the laptop results. A completed backend is skipped on retry. Inspect stop reasons and missing outputs. Maya's first PCM chunk includes reference conditioning. DhVaani returns a complete phrase. Compare first audio, total generation time, generated seconds, peak PyTorch memory and intelligibility separately. Timings exclude network and image startup. The reference engine and model card are at [MayaResearch](https://github.com/MayaResearch/maya2-native) and [Hugging Face](https://huggingface.co/maya-research/maya2-native).
+
+## Measured comparison on Modal
+
+One L40S at a time, eight English-to-Malayalam and eight Malayalam-to-English pairs. Synthetic English input totalled 34.01 s. Synthetic Malayalam input totalled 52.40 s and was itself made with DhVaani, which may favour DhVaani on identity. Maya used the reference clip, transcript and source language in icl_spk mode. DhVaani used Swara's expressive pipeline. This compares complete renderers with different post-processing. The same first case also served as warmup. The first recorded Maya case may have benefited from caching.
+
+| Target | Renderer | First audio p50 / p95 ms | Completion p50 ms | Audio seconds | CER | Speaker cosine | Pitch | Energy |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Malayalam | DhVaani | 289 / 315 | 289 | 51.11 | 4.42% | .490 | .570 | .395 |
+| Malayalam | DhVaani adjusted | 287 / 340 | 287 | 48.72 | 4.07% | .484 | .506 | .461 |
+| Malayalam | Maya | 95 / 98 | 985 | 42.64 | 8.67% | .511 | .291 | .467 |
+| English | DhVaani | 326 / 355 | 326 | 52.39 | 0.66% | .855 | .462 | .365 |
+| English | DhVaani adjusted | 331 / 361 | 331 | 52.39 | 0.66% | .855 | .462 | .365 |
+| English | Maya | 98 / 116 | 835 | 35.68 | 0.00% | .677 | .200 | .327 |
+
+CER uses Shruti for Malayalam and local Whisper Turbo (CUDA int8/float16, beam 3) for English. Compare within one language. These are transcription proxies. Pitch and energy are time-normalized correlations. None of these metrics establishes human-perceived emotion, fluency or identity. All 48 renders produced audio. Peak PyTorch allocation across each worker was 9.21 GB for Maya and 0.87 GB for DhVaani, excluding other Swara models. The p95 estimates are unstable with eight examples per direction.
+
+**Recommendation.** Keep the original DhVaani timing for live calls. Maya delivered its first chunk faster but had worse Malayalam CER and pitch correlation. Current Swara clients receive entire phrases, so benefiting from the early chunk would require streaming playback. The 6% adjustment saved 2.39 s across the eight Malayalam outputs but reduced pitch correlation. Listen blind before promoting either alternative. Collect longer, consented human references from varied speakers for a new test. No production settings changed.
