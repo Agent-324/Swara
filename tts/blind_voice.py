@@ -74,6 +74,18 @@ def load_cases(directory):
             if not isinstance(item["text"], str):
                 raise ValueError(f"Case {cid!r} field 'text' must be a string")
             entry["text"] = item["text"]
+        if "translations" in item:
+            variants = item["translations"]
+            if (
+                not isinstance(variants, dict)
+                or not variants
+                or any(
+                    arm not in ARMS or not isinstance(value, str) or not value.strip()
+                    for arm, value in variants.items()
+                )
+            ):
+                raise ValueError("Invalid alternative translations")
+            entry["translations"] = variants
         cases.append(entry)
     return cases
 
@@ -270,6 +282,18 @@ function updateText(c){
     srcVal.textContent=c.text;
     box.append(srcLabel,srcVal);
   }
+  if(c.arms.some(arm=>arm.translation)){
+    for(const arm of c.arms){
+      const label=document.createElement("div");
+      label.className="sub";
+      label.textContent="Voice "+arm.slot+" ("+c.target+")";
+      const value=document.createElement("p");
+      value.setAttribute("lang",c.target);
+      value.textContent=arm.translation;
+      box.append(label,value);
+    }
+    return;
+  }
   const tgtLabel=document.createElement("div");
   tgtLabel.className="sub";
   tgtLabel.textContent="Target text ("+c.target+")";
@@ -312,7 +336,8 @@ function render(){
         state.arms[arm.slot]={};
       }
       const scores=state.arms[arm.slot];
-      AXES.forEach(axis=>{
+      const axes=arm.translation?[...AXES,"meaning"]:AXES;
+      axes.forEach(axis=>{
         const row=document.createElement("div");
         row.className="axis";
         const label=document.createElement("span");
@@ -329,7 +354,9 @@ function render(){
             if(scores[axis]===n)delete scores[axis];
             else scores[axis]=n;
             save();
-            render();
+            for(const item of scale.children){
+              item.setAttribute("aria-pressed",String(Number(item.textContent)===scores[axis]));
+            }
           });
           scale.append(btn);
         }
@@ -350,7 +377,9 @@ function render(){
     btn.addEventListener("click",()=>{
       state.preference=state.preference===opt?null:opt;
       save();
-      render();
+      for(const [i,item] of Array.from(prefWrap.children).entries()){
+        item.setAttribute("aria-pressed",String(state.preference===options[i]));
+      }
     });
     prefWrap.append(btn);
   });
@@ -373,7 +402,7 @@ by("export").addEventListener("click",()=>{
     panel_id:PANEL.panel_id,
     exported_at:new Date().toISOString(),
     rater:store.rater,
-    axes:AXES,
+    axes:PANEL.cases.some(c=>c.arms.some(a=>a.translation))?[...AXES,"meaning"]:AXES,
     scale:"1-5",
     ratings:store.ratings
   };
@@ -399,6 +428,16 @@ def build(directory, *, seed=None):
     if not root.is_dir():
         raise NotADirectoryError(f"Not a directory: {root}")
     cases = load_cases(root)
+    # In wording experiments identical scripts produce an uninformative A/B.
+    # Preserve the records in cases.json for the full-call timing denominator.
+    cases = [
+        case
+        for case in cases
+        if "translations" not in case
+        or any(text != case["translation"] for text in case["translations"].values())
+    ]
+    if not cases:
+        raise ValueError("No wording differences to compare")
     key_path = root / "key.json"
     prior = _load_prior_key(key_path)
     rng = random.Random(seed) if seed is not None else secrets.SystemRandom()
@@ -447,9 +486,14 @@ def build(directory, *, seed=None):
             rng.shuffle(shuffled)
             slots = {SLOTS[i]: arm for i, arm in enumerate(shuffled)}
             html_arms = [
-                {"slot": slot, "src": f"{arm}/{cid}.wav"}
-                for slot, arm in slots.items()
+                {"slot": slot, "src": f"{arm}/{cid}.wav"} for slot, arm in slots.items()
             ]
+        if "translations" in case:
+            for choice in html_arms:
+                arm = slots[choice["slot"]]
+                choice["translation"] = case["translations"].get(
+                    arm, case["translation"]
+                )
         key_cases[cid] = {
             "source": case["source"],
             "target": case["target"],

@@ -27,7 +27,7 @@ def examples(panel):
                     row["tgt"],
                     "ml",
                 )
-    elif panel == "pilot":
+    elif panel in {"pilot", "spoken"}:
         pilot = json.loads((folder / "en-90-pilot.json").read_text(encoding="utf8"))
         for i, row in enumerate(pilot["lines"]):
             x, sr = sf.read(
@@ -74,9 +74,22 @@ def prepare(panel, *, cloud=False):
     if cloud and panel != "synthetic":
         raise ValueError("Only paired synthetic fixtures can be sent to Modal")
     folder = OUT / ("cloud" if cloud else panel)
+    if (panel == "spoken" and (folder / "key.json").exists()) or (
+        panel == "speakers" and folder.exists()
+    ):
+        raise FileExistsError(
+            "Preserve existing blind ratings. Use a fresh panel folder."
+        )
+    reviewed = {}
+    if panel == "speakers":
+        from voice_inputs import recordings
+
+        items, reviewed = recordings(ROOT / "voice-inputs")
+    else:
+        items = examples(panel)
     (folder / "ref").mkdir(parents=True, exist_ok=True)
     rows = []
-    for name, ref, source, translation, target in examples(panel):
+    for name, ref, source, translation, target in items:
         if isinstance(ref, Path):
             ref, sr = sf.read(ref, dtype="float32")
             assert sr == 16000
@@ -92,6 +105,14 @@ def prepare(panel, *, cloud=False):
                 "translation": translation,
             }
         )
+    if panel == "spoken" or reviewed:
+        from spoken_ml import alternative
+
+        for row in rows:
+            row["translations"] = {
+                "baseline": row["translation"],
+                "tuned": reviewed[row["id"]] if reviewed else alternative(row),
+            }
     (folder / "cases.json").write_text(
         json.dumps(rows, ensure_ascii=False), encoding="utf8"
     )
@@ -123,9 +144,16 @@ def render(panel, device):
         for arm in arms:
             if i < 0 and arm == "tuned":
                 continue
-            synth = partial(synthesize, adaptive_ml=arm == "tuned")
+            synth = partial(
+                synthesize, adaptive_ml=arm == "tuned" and "translations" not in row
+            )
+            turn = {
+                "text": row["text"],
+                "target": row["target"],
+                "translation": row.get("translations", {}).get(arm, row["translation"]),
+            }
             start = time.perf_counter()
-            wav = render_turn(engine, row, x, synth, True)
+            wav = render_turn(engine, turn, x, synth, True)
             elapsed = time.perf_counter() - start
             if i < 0:
                 continue
@@ -146,7 +174,9 @@ def render(panel, device):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("panel", choices=["human", "pilot", "synthetic"])
+    p.add_argument(
+        "panel", choices=["human", "pilot", "synthetic", "spoken", "speakers"]
+    )
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     args = p.parse_args()
     render(args.panel, args.device)

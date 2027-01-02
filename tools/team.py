@@ -23,6 +23,9 @@ TESTS = [
     "test_live_translation",
     "test_translation",
     "tts.test_performance",
+    "tts.test_timing",
+    "tts.test_blind_voice",
+    "demo.test_spoken_ml",
 ]
 
 

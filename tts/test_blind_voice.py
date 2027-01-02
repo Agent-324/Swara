@@ -36,6 +36,38 @@ def _extract_panel_json(html):
 
 
 class BlindVoiceTests(unittest.TestCase):
+    def test_alternative_text_follows_shuffled_slots(self):
+        variants = {"baseline": "സമയം എത്രയായി?", "tuned": "സമയമെത്ര?"}
+        case = {
+            "id": "en01",
+            "source": "en",
+            "target": "ml",
+            "translation": variants["baseline"],
+            "translations": variants,
+        }
+        identical = dict(
+            case,
+            id="en02",
+            translations={
+                "baseline": case["translation"],
+                "tuned": case["translation"],
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_case_dir(
+                root, [case, identical], {"baseline": ["en01"], "tuned": ["en01"]}
+            )
+            html, key = blind_voice.build(root, seed=42)
+            data = _extract_panel_json(html.read_text(encoding="utf8"))
+            slots = json.loads(key.read_text(encoding="utf8"))["cases"]["en01"]["slots"]
+            self.assertEqual(len(data["cases"]), 1)
+            for arm in data["cases"][0]["arms"]:
+                self.assertEqual(arm["translation"], variants[slots[arm["slot"]]])
+            _write_case_dir(root, [dict(case, translations={"tuned": []})])
+            with self.assertRaises(ValueError):
+                blind_voice.build(root)
+
     def test_builds_blind_html_and_key_with_relative_paths(self):
         cases = [
             {
